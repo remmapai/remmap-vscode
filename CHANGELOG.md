@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] - 2026-12-25
+
+- Added **REMMAP-GHA-006** to detect bulk secret exfiltration via `toJSON(secrets)` and ARTEX `/app/data/tasks/` paths in GitHub Actions workflows.
+- Added **REMMAP-GHA-007** to detect suspicious disposable self-hosted runner labels (`grw<digits>`) observed in ARTEX Agentic Offensive Framework supply-chain attacks.
+
 ## 0.2.0 - 2026-12-25
 
 - Expanded rule library from 22 to **42 offline deterministic security rules**:

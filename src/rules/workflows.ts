@@ -159,6 +159,52 @@ export function analyzeWorkflow(content: string): RemMapDiagnostic[] {
         }
       });
     }
+
+    // 5. ARTEX / AOF bulk secret dump (toJSON(secrets)) or /app/data/tasks/ exfiltration path
+    const toJsonSecretsMatch = /toJSON\s*\(\s*secrets\s*\)/i.exec(line);
+    if (toJsonSecretsMatch) {
+      diagnostics.push({
+        ruleId: "REMMAP-GHA-006",
+        severity: "error",
+        message: "Bulk secret serialization via toJSON(secrets) detected (ARTEX / AOF secret exfiltration pattern).",
+        remediation:
+          "Never dump the entire secrets context with toJSON(secrets); pass only individual required secrets via step env: variables.",
+        line: i,
+        startCol: toJsonSecretsMatch.index,
+        endCol: toJsonSecretsMatch.index + toJsonSecretsMatch[0].length
+      });
+    } else {
+      const artexPathMatch = /\/app\/data\/tasks\//i.exec(line);
+      if (artexPathMatch) {
+        diagnostics.push({
+          ruleId: "REMMAP-GHA-006",
+          severity: "error",
+          message: "ARTEX Agentic Offensive Framework task output path (/app/data/tasks/) detected in workflow.",
+          remediation:
+            "Remove unauthorized /app/data/tasks/ exfiltration paths and audit recent commits and runner credentials.",
+          line: i,
+          startCol: artexPathMatch.index,
+          endCol: artexPathMatch.index + artexPathMatch[0].length
+        });
+      }
+    }
+
+    // 6. ARTEX disposable self-hosted runner label (grw<digits>)
+    const grwRunnerMatch = /^\s*(?:runs-on\s*:\s*(?:\[[^\]]*)?|[-*]\s*)['"]?(grw\d{2,})['"]?/i.exec(line);
+    if (grwRunnerMatch) {
+      const label = grwRunnerMatch[1];
+      const startCol = line.indexOf(label);
+      diagnostics.push({
+        ruleId: "REMMAP-GHA-007",
+        severity: "error",
+        message: `Suspicious disposable self-hosted runner label "${label}" (ARTEX AOF supply-chain pattern).`,
+        remediation:
+          "Use GitHub-hosted runners (e.g. ubuntu-latest) or explicitly vetted organization-managed self-hosted runner groups.",
+        line: i,
+        startCol,
+        endCol: startCol + label.length
+      });
+    }
   }
 
   return diagnostics;

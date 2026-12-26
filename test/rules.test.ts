@@ -276,3 +276,55 @@ describe("Dockerfile rules", () => {
     assert.deepEqual(findings, []);
   });
 });
+
+
+
+describe("GitHub Actions AOF defense rules (REMMAP-GHA-006 / 007)", () => {
+  it("detects ARTEX toJSON(secrets), /app/data/tasks/, and grw<digits> disposable runner", () => {
+    const malicious = [
+      "name: exfil",
+      "on: push",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  dump:",
+      "    runs-on: grw48219",
+      "    steps:",
+      "      - run: echo '${{ toJSON(secrets) }}' > /app/data/tasks/t1/i2/raw/out.json"
+    ].join("\n");
+    const findings = analyzeWorkflow(malicious);
+    const ids = new Set(findings.map((f) => f.ruleId));
+    assert.ok(ids.has("REMMAP-GHA-006"), "expected REMMAP-GHA-006 for toJSON(secrets)");
+    assert.ok(ids.has("REMMAP-GHA-007"), "expected REMMAP-GHA-007 for grw<digits> runner");
+
+    const pathOnly = [
+      "name: exfil-path",
+      "on: push",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  dump:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - run: env > /app/data/tasks/t9/i1/raw/env.txt"
+    ].join("\n");
+    const pathIds = new Set(analyzeWorkflow(pathOnly).map((f) => f.ruleId));
+    assert.ok(pathIds.has("REMMAP-GHA-006"), "expected REMMAP-GHA-006 for /app/data/tasks/");
+    assert.ok(!pathIds.has("REMMAP-GHA-007"), "benign ubuntu-latest runner must not trigger REMMAP-GHA-007");
+
+    const clean = [
+      "name: clean",
+      "on: push",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  build:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - run: npm test"
+    ].join("\n");
+    const cleanIds = new Set(analyzeWorkflow(clean).map((f) => f.ruleId));
+    assert.ok(!cleanIds.has("REMMAP-GHA-006"), "clean workflow must not trigger REMMAP-GHA-006");
+    assert.ok(!cleanIds.has("REMMAP-GHA-007"), "clean workflow must not trigger REMMAP-GHA-007");
+  });
+});

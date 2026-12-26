@@ -2,9 +2,9 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**100% offline** inline security diagnostics, hover remediation guidance, and one-click Quick Fixes across **42 deterministic rules** covering MCP configs, AI agent skills, GitHub Actions workflows, Dockerfiles, Terraform, Cloud IAM policies (AWS/Azure/GCP), and Kubernetes manifests. Zero telemetry, zero external API calls.
+**100% offline** inline security diagnostics, hover remediation guidance, and one-click Quick Fixes across **44 deterministic rules** covering MCP configs, AI agent skills, GitHub Actions workflows, Dockerfiles, Terraform, Cloud IAM policies (AWS/Azure/GCP), and Kubernetes manifests. Zero telemetry, zero external API calls.
 
-## Supported Files & Rules (42 Rules, 15 Quick Fixes)
+## Supported Files & Rules (44 Rules, 15 Quick Fixes)
 
 ### MCP Configuration Files (`mcp.json`, `claude_desktop_config.json`, `.cursor/mcp.json`, `mcp_config.json`)
 | Rule ID | Severity | Description | Quick Fix |
