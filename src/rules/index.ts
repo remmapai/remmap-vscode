@@ -4,8 +4,39 @@ import { analyzeMcpConfig } from "./mcp";
 import { analyzeSkillFile } from "./skills";
 import { analyzeWorkflow } from "./workflows";
 import { analyzeDockerfile } from "./dockerfile";
+import { analyzeTerraform } from "./terraform";
+import { analyzeIamPolicy } from "./iam";
+import { analyzeKubernetes } from "./kubernetes";
 
-export function detectFileKind(filePath: string): FileKind {
+const EXCLUDED_JSON_BASENAMES = new Set([
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "jsconfig.json",
+  "composer.json"
+]);
+
+function looksLikeIamJson(content: string): boolean {
+  if (
+    /"Statement"\s*:/.test(content) &&
+    /"(?:Effect|Action|Principal|NotAction|Resource)"\s*:/.test(content)
+  ) {
+    return true;
+  }
+  if (/"assignableScopes"\s*:/.test(content) && /"permissions"\s*:/.test(content)) {
+    return true;
+  }
+  if (/"bindings"\s*:/.test(content) && /"members"\s*:/.test(content) && /"role"\s*:/.test(content)) {
+    return true;
+  }
+  return false;
+}
+
+function looksLikeKubernetesYaml(content: string): boolean {
+  return /^\s*apiVersion\s*:\s*\S+/m.test(content) && /^\s*kind\s*:\s*\S+/m.test(content);
+}
+
+export function detectFileKind(filePath: string, content?: string): FileKind {
   const normalized = filePath.replace(/\\/g, "/");
   const baseName = path.posix.basename(normalized);
   const lowerBase = baseName.toLowerCase();
@@ -38,6 +69,25 @@ export function detectFileKind(filePath: string): FileKind {
     return "dockerfile";
   }
 
+  if (lowerBase.endsWith(".tf")) {
+    return "terraform";
+  }
+
+  if (lowerBase.endsWith(".json") && !EXCLUDED_JSON_BASENAMES.has(lowerBase)) {
+    if (
+      /(?:policy|iam|trust|role|permission)/.test(lowerBase) ||
+      (content !== undefined && looksLikeIamJson(content))
+    ) {
+      return "iam";
+    }
+  }
+
+  if (lowerBase.endsWith(".yml") || lowerBase.endsWith(".yaml")) {
+    if (content !== undefined && looksLikeKubernetesYaml(content)) {
+      return "kubernetes";
+    }
+  }
+
   return "unknown";
 }
 
@@ -46,7 +96,7 @@ export function analyzeDocument(
   content: string,
   disabledRules: ReadonlySet<string> = new Set()
 ): RemMapDiagnostic[] {
-  const kind = detectFileKind(filePath);
+  const kind = detectFileKind(filePath, content);
   let results: RemMapDiagnostic[];
 
   switch (kind) {
@@ -62,6 +112,15 @@ export function analyzeDocument(
     case "dockerfile":
       results = analyzeDockerfile(content);
       break;
+    case "terraform":
+      results = analyzeTerraform(content);
+      break;
+    case "iam":
+      results = analyzeIamPolicy(content);
+      break;
+    case "kubernetes":
+      results = analyzeKubernetes(content);
+      break;
     default:
       return [];
   }
@@ -69,7 +128,15 @@ export function analyzeDocument(
   if (disabledRules.size === 0) {
     return results;
   }
-  return results.filter((d) => !disabledRules.has(d.ruleId));
+  return results.filter((d) => !disabledRules.has(d.ruleId.toUpperCase()));
 }
 
-export { analyzeMcpConfig, analyzeSkillFile, analyzeWorkflow, analyzeDockerfile };
+export {
+  analyzeMcpConfig,
+  analyzeSkillFile,
+  analyzeWorkflow,
+  analyzeDockerfile,
+  analyzeTerraform,
+  analyzeIamPolicy,
+  analyzeKubernetes
+};

@@ -1,8 +1,8 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap Security Auditor",
-  "description": "100% offline inline security diagnostics, hover guidance, and Quick Fixes for MCP configs, AI agent skills, GitHub Actions workflows, and Dockerfiles.",
-  "version": "0.1.0",
+  "description": "100% offline inline security diagnostics, hover guidance, and one-click Quick Fixes for MCP configs, AI agent skills, GitHub Actions, Dockerfiles, Terraform, Cloud IAM, and Kubernetes.",
+  "version": "0.2.0",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -28,6 +28,9 @@
     "ai-agent",
     "github-actions",
     "dockerfile",
+    "terraform",
+    "iam",
+    "kubernetes",
     "linter",
     "devsecops",
     "offline",
@@ -58,7 +61,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "List of RemMap rule IDs to suppress (for example, REMMAP-GHA-001)."
+          "description": "List of RemMap rule IDs to suppress (for example, REMMAP-GHA-001 or K8S_PRIVILEGED_CONTAINER)."
         }
       }
     }

@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { analyzeDocument, detectFileKind } from "./rules";
+import { findQuickFixesForRange } from "./quickfix";
 import { RemMapDiagnostic, Severity } from "./types";
 
 const DIAGNOSTIC_SOURCE = "RemMap";
@@ -39,7 +40,8 @@ function scanDocument(
     return;
   }
 
-  if (detectFileKind(document.uri.fsPath) === "unknown") {
+  const text = document.getText();
+  if (detectFileKind(document.uri.fsPath, text) === "unknown") {
     collection.delete(document.uri);
     diagnosticsByUri.delete(document.uri.toString());
     return;
@@ -47,7 +49,7 @@ function scanDocument(
 
   const findings = analyzeDocument(
     document.uri.fsPath,
-    document.getText(),
+    text,
     getDisabledRules()
   );
   diagnosticsByUri.set(document.uri.toString(), findings);
@@ -114,30 +116,25 @@ class RemMapCodeActionProvider implements vscode.CodeActionProvider {
     const findings = diagnosticsByUri.get(document.uri.toString());
     if (!findings || findings.length === 0) return [];
 
-    const actions: vscode.CodeAction[] = [];
-    for (const f of findings) {
-      if (!f.quickFix) continue;
-      if (f.line < range.start.line || f.line > range.end.line) continue;
-
+    const specs = findQuickFixesForRange(findings, range.start.line, range.end.line);
+    return specs.map((spec) => {
       const fix = new vscode.CodeAction(
-        `RemMap: ${f.quickFix.title}`,
+        `RemMap: ${spec.title}`,
         vscode.CodeActionKind.QuickFix
       );
       const edit = new vscode.WorkspaceEdit();
       edit.replace(
         document.uri,
         new vscode.Range(
-          new vscode.Position(f.quickFix.startLine, f.quickFix.startCol),
-          new vscode.Position(f.quickFix.endLine, f.quickFix.endCol)
+          new vscode.Position(spec.startLine, spec.startCol),
+          new vscode.Position(spec.endLine, spec.endCol)
         ),
-        f.quickFix.replacement
+        spec.replacement
       );
       fix.edit = edit;
       fix.isPreferred = true;
-      actions.push(fix);
-    }
-
-    return actions;
+      return fix;
+    });
   }
 }
 

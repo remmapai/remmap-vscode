@@ -59,6 +59,7 @@ export function analyzeWorkflow(content: string): RemMapDiagnostic[] {
           const ref = refSpec.slice(atIdx + 1);
           if (!FULL_SHA_RE.test(ref)) {
             const startCol = line.indexOf(refSpec);
+            const hasPinReminder = /#\s*TODO:\s*pin\b/i.test(line);
             diagnostics.push({
               ruleId: "REMMAP-GHA-001",
               severity: "warning",
@@ -67,7 +68,17 @@ export function analyzeWorkflow(content: string): RemMapDiagnostic[] {
                 "Pin third-party GitHub Actions to an immutable 40-character commit SHA (with the version tag in a trailing comment).",
               line: i,
               startCol,
-              endCol: startCol + refSpec.length
+              endCol: startCol + refSpec.length,
+              quickFix: !hasPinReminder
+                ? {
+                    title: `Add SHA-pinning reminder comment for "${refSpec}"`,
+                    replacement: `${line.trimEnd()} # TODO: pin ${refSpec} to full 40-char commit SHA`,
+                    startLine: i,
+                    startCol: 0,
+                    endLine: i,
+                    endCol: line.length
+                  }
+                : undefined
             });
           }
         }

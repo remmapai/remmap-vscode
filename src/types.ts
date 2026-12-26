@@ -1,6 +1,14 @@
 export type Severity = "error" | "warning" | "info";
 
-export type FileKind = "mcp" | "skill" | "workflow" | "dockerfile" | "unknown";
+export type FileKind =
+  | "mcp"
+  | "skill"
+  | "workflow"
+  | "dockerfile"
+  | "terraform"
+  | "iam"
+  | "kubernetes"
+  | "unknown";
 
 export interface QuickFixSpec {
   title: string;
