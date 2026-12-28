@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-28
+
+### Added
+- `RemMap: Initialize Policy (.remmap.toml)` and `RemMap: Write Baseline (.remmap-baseline.json)` commands.
+- Wired `remmap.baselinePath` into workspace scans so pre-existing findings stay suppressed automatically.
+- Updated pinned `uvx` fallback to `remmap==0.6.0`.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

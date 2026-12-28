@@ -7,6 +7,8 @@ import {
   buildInlineIgnoreComment,
   compareVersions,
   explainRule,
+  initPolicy,
+  writeBaseline,
   scanGitDiff,
   dedupeFindings,
   findTool,
@@ -290,7 +292,9 @@ async function scanWorkspace(): Promise<void> {
   for (const folder of folders) {
     if (folder.uri.scheme !== "file") continue;
     try {
-      const result = await scanPath(cli!, folder.uri.fsPath, folder.uri.fsPath);
+      const baselinePath = config().get<string>("baselinePath", "").trim();
+      const extraArgs = baselinePath ? ["--baseline", baselinePath] : [];
+      const result = await scanPath(cli!, folder.uri.fsPath, folder.uri.fsPath, extraArgs);
       const byFile = new Map<string, CliFinding[]>();
       for (const f of result.findings) {
         const t = f.target ?? "";
@@ -500,6 +504,41 @@ async function runScanGitDiffCommand(): Promise<void> {
   void vscode.window.showInformationMessage(`RemMap ${cliVersion}: git diff scan finished with ${total} finding(s).`);
 }
 
+
+async function runInitPolicyCommand(): Promise<void> {
+  if (!cli && !(await detectCli(true))) return;
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  if (!folder || folder.uri.scheme !== "file") {
+    void vscode.window.showInformationMessage("RemMap: open a folder to initialize .remmap.toml.");
+    return;
+  }
+  try {
+    const msg = await initPolicy(cli!, folder.uri.fsPath);
+    output.appendLine(msg);
+    void vscode.window.showInformationMessage("RemMap: initialized .remmap.toml and .remmapignore.");
+  } catch (err) {
+    void vscode.window.showErrorMessage(`RemMap: ${(err as Error).message}`);
+  }
+}
+
+async function runWriteBaselineCommand(): Promise<void> {
+  if (!cli && !(await detectCli(true))) return;
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  if (!folder || folder.uri.scheme !== "file") {
+    void vscode.window.showInformationMessage("RemMap: open a folder to write a baseline.");
+    return;
+  }
+  const configured = config().get<string>("baselinePath", "").trim();
+  const target = configured || path.join(folder.uri.fsPath, ".remmap-baseline.json");
+  try {
+    const msg = await writeBaseline(cli!, folder.uri.fsPath, target);
+    output.appendLine(msg);
+    void vscode.window.showInformationMessage(`RemMap: ${msg}`);
+  } catch (err) {
+    void vscode.window.showErrorMessage(`RemMap: ${(err as Error).message}`);
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   collection = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   output = vscode.window.createOutputChannel("RemMap");
@@ -519,6 +558,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("remmap.scanWorkspace", () => scanWorkspace()),
     vscode.commands.registerCommand("remmap.scanGitDiff", () => runScanGitDiffCommand()),
     vscode.commands.registerCommand("remmap.explainRule", (ruleId?: string) => runExplainRuleCommand(ruleId)),
+    vscode.commands.registerCommand("remmap.initPolicy", () => runInitPolicyCommand()),
+    vscode.commands.registerCommand("remmap.writeBaseline", () => runWriteBaselineCommand()),
     vscode.commands.registerCommand("remmap.showOutput", () => output.show()),
     vscode.commands.registerCommand("remmap.setupCli", () => setupCli())
   );

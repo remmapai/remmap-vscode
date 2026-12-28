@@ -36,7 +36,7 @@ export function runnerFromPath(cliPath: string): CliRunner {
 }
 
 /** Pinned remmap version used by the opt-in uvx fallback. */
-export const UVX_PINNED_VERSION = "0.5.0";
+export const UVX_PINNED_VERSION = "0.6.0";
 
 export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
   const spec = `remmap==${version}`;
@@ -192,8 +192,8 @@ export async function loadRules(cli: string | CliRunner): Promise<Map<string, Cl
 }
 
 /** Scan a file or directory on disk. Exit code 1 (fail-on) is not used; 2 means a scan error. */
-export async function scanPath(cli: string | CliRunner, target: string, cwd?: string): Promise<CliScanResult> {
-  const res = await runCli(cli, ["scan", target, "--format", "json"], { cwd, timeoutMs: 60000 });
+export async function scanPath(cli: string | CliRunner, target: string, cwd?: string, extraArgs: string[] = []): Promise<CliScanResult> {
+  const res = await runCli(cli, ["scan", target, "--format", "json", ...extraArgs], { cwd, timeoutMs: 60000 });
   if (res.timedOut) throw new Error("remmap scan timed out");
   try {
     return parseScanJson(res.stdout);
@@ -304,4 +304,16 @@ export async function scanGitDiff(
   const parsed = parseScanJson(res.stdout);
   parsed.findings = dedupeFindings(parsed.findings);
   return parsed;
+}
+
+export async function initPolicy(cli: string | CliRunner, dirPath: string): Promise<string> {
+  const res = await runCli(cli, ["init", dirPath, "--policy"], { cwd: dirPath, timeoutMs: 30000 });
+  if (res.code === 0) return res.stdout.trim() || "Initialized .remmap.toml and .remmapignore.";
+  throw new Error(res.stderr.trim() || `remmap init --policy failed (exit ${res.code})`);
+}
+
+export async function writeBaseline(cli: string | CliRunner, dirPath: string, baselinePath: string): Promise<string> {
+  const res = await runCli(cli, ["scan", dirPath, "--write-baseline", baselinePath, "--format", "json"], { cwd: dirPath, timeoutMs: 60000 });
+  if (res.code === 0 || res.code === 1) return res.stderr.trim() || `Wrote baseline to ${baselinePath}`;
+  throw new Error(res.stderr.trim() || `remmap --write-baseline failed (exit ${res.code})`);
 }

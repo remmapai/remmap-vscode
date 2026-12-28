@@ -7,6 +7,8 @@ import {
   buildInlineIgnoreComment,
   compareVersions,
   explainRule,
+  initPolicy,
+  writeBaseline,
   runCli,
   dedupeFindings,
   getCliVersion,
@@ -156,4 +158,18 @@ test("explainRule returns remediation details from flagship CLI", async () => {
 
 test("runCli rejects undefined runner with CliNotFoundError", async () => {
   await assert.rejects(() => runCli(undefined as unknown as string, ["--version"]), /not configured/);
+});
+
+test("initPolicy and writeBaseline work via flagship CLI", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remmap-init-test-"));
+  try {
+    await initPolicy(CLI!, dir);
+    assert.ok(fs.existsSync(path.join(dir, ".remmap.toml")));
+    assert.ok(fs.existsSync(path.join(dir, ".remmapignore")));
+    const bp = path.join(dir, ".remmap-baseline.json");
+    await writeBaseline(CLI!, dir, bp);
+    assert.ok(fs.existsSync(bp));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
