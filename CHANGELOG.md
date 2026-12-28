@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0] - 2026-12-28
+
+### Added
+- Quick Fix CodeActions to insert language-appropriate inline suppression comments (`remmap-ignore: <RULE-ID> -- <reason>`) and explain any rule (`RemMap: Explain rule <RULE-ID>`).
+- Live status bar finding count for the active editor.
+- `RemMap: Scan Git Diff` and `RemMap: Explain Rule` commands, plus `remmap.baselinePath` and `remmap.diffBase` settings.
+- Pinned `uvx` fallback updated to `remmap==0.5.0`.
+
+### Fixed
+- Guarded CLI execution against unconfigured runners with `CliNotFoundError`.
+- Isolated temporary mirror directory cleanup test to eliminate parallel-test flakiness.
+
 ## [0.3.0] - 2026-12-27
 
 - The extension now runs the installed flagship **remmap CLI** (0.4.0 or newer) and shows its findings, instead of a separate built-in rule set. Editor results now match `remmap scan` and CI, using the flagship rule IDs (for example `INF002`, `SKL003`).

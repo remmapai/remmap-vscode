@@ -2,7 +2,7 @@
   "name": "remmap-vscode",
   "displayName": "RemMap",
   "description": "Inline security diagnostics from the installed remmap CLI: AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, and Snowflake. Runs locally and offline.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -59,6 +59,14 @@
       {
         "command": "remmap.setupCli",
         "title": "RemMap: Set Up remmap CLI"
+      },
+      {
+        "command": "remmap.scanGitDiff",
+        "title": "RemMap: Scan Git Diff"
+      },
+      {
+        "command": "remmap.explainRule",
+        "title": "RemMap: Explain Rule"
       }
     ],
     "configuration": {
@@ -91,7 +99,17 @@
         "remmap.useUvxFallback": {
           "type": "boolean",
           "default": false,
-          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.4.1 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.5.0 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+        },
+        "remmap.baselinePath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to a RemMap baseline JSON file used to suppress pre-existing findings."
+        },
+        "remmap.diffBase": {
+          "type": "string",
+          "default": "",
+          "description": "Optional git base ref for 'RemMap: Scan Git Diff' (leave blank to diff working tree against HEAD)."
         }
       }
     }

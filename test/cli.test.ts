@@ -4,7 +4,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import {
+  buildInlineIgnoreComment,
   compareVersions,
+  explainRule,
+  runCli,
   dedupeFindings,
   getCliVersion,
   loadRules,
@@ -128,8 +131,29 @@ test("directory scan reports workspace-relative targets", async () => {
 });
 
 test("temp mirrors are cleaned up", async () => {
-  const before = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("remmap-vscode-")).length;
-  await scanBuffer(CLI!, WORKFLOW, path.join(".github", "workflows", "ci.yml"));
-  const after = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("remmap-vscode-")).length;
-  assert.equal(after, before);
+  const isolatedRoot = fs.mkdtempSync(path.join(os.tmpdir(), "remmap-cleanup-test-"));
+  try {
+    await scanBuffer(CLI!, WORKFLOW, path.join(".github", "workflows", "ci.yml"), { tmpRoot: isolatedRoot });
+    const leftovers = fs.readdirSync(isolatedRoot).filter((n) => n.startsWith("remmap-vscode-"));
+    assert.equal(leftovers.length, 0);
+  } finally {
+    fs.rmSync(isolatedRoot, { recursive: true, force: true });
+  }
+});
+
+test("buildInlineIgnoreComment picks language-appropriate comment syntax", () => {
+  assert.equal(buildInlineIgnoreComment("inf001", "yaml", "ci.yml"), "# remmap-ignore: INF001 -- <reason>");
+  assert.equal(buildInlineIgnoreComment("MCP001", "typescript", "index.ts"), "// remmap-ignore: MCP001 -- <reason>");
+  assert.equal(buildInlineIgnoreComment("SKL002", "markdown", "SKILL.md"), "<!-- remmap-ignore: SKL002 -- <reason> -->");
+  assert.equal(buildInlineIgnoreComment("SNW001", "sql", "schema.sql"), "-- remmap-ignore: SNW001 -- <reason>");
+});
+
+test("explainRule returns remediation details from flagship CLI", async () => {
+  const text = await explainRule(CLI!, "MCP001");
+  assert.ok(text.includes("MCP001"));
+  assert.ok(text.includes("Remediation:"));
+});
+
+test("runCli rejects undefined runner with CliNotFoundError", async () => {
+  await assert.rejects(() => runCli(undefined as unknown as string, ["--version"]), /not configured/);
 });

@@ -4,7 +4,10 @@ import {
   CliRunner,
   MIN_CLI_VERSION,
   UVX_PINNED_VERSION,
+  buildInlineIgnoreComment,
   compareVersions,
+  explainRule,
+  scanGitDiff,
   dedupeFindings,
   findTool,
   getCliVersion,
@@ -231,6 +234,7 @@ function publish(uri: vscode.Uri, document: vscode.TextDocument | undefined, fin
     diags.push(diag);
   }
   findingsByUri.set(uri.toString(), stored);
+  updateStatusForActiveEditor();
   collection.set(uri, diags);
 }
 
@@ -367,19 +371,133 @@ class FixCodeActionProvider implements vscode.CodeActionProvider {
       }) };
       fixCache.set(key, cached);
     }
+    const actions: vscode.CodeAction[] = [];
     const fix = await cached.fix;
-    if (!fix || document.version !== cached.version) return [];
-    const ids = [...new Set(fix.changes.flatMap((c) => c.fix_id.split(",")))].join(", ");
-    const descriptions = [...new Set(fix.changes.map((c) => c.description))].join("; ");
-    const action = new vscode.CodeAction(`RemMap: ${descriptions} (${ids})`, vscode.CodeActionKind.QuickFix);
-    const edit = new vscode.WorkspaceEdit();
-    const full = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
-    edit.replace(document.uri, full, fix.text);
-    action.edit = edit;
-    action.diagnostics = remmapDiags;
-    action.isPreferred = false;
-    return [action];
+    if (fix && document.version === cached.version) {
+      const ids = [...new Set(fix.changes.flatMap((c) => c.fix_id.split(",")))].join(", ");
+      const descriptions = [...new Set(fix.changes.map((c) => c.description))].join("; ");
+      const action = new vscode.CodeAction(`RemMap: ${descriptions} (${ids})`, vscode.CodeActionKind.QuickFix);
+      const edit = new vscode.WorkspaceEdit();
+      const full = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+      edit.replace(document.uri, full, fix.text);
+      action.edit = edit;
+      action.diagnostics = remmapDiags;
+      action.isPreferred = false;
+      actions.push(action);
+    }
+
+    const seenRuleIds = new Set<string>();
+    for (const diag of remmapDiags) {
+      const ruleId = typeof diag.code === "object" && diag.code !== null ? String(diag.code.value) : String(diag.code ?? "");
+      if (!ruleId || seenRuleIds.has(ruleId)) continue;
+      seenRuleIds.add(ruleId);
+
+      const lineIdx = Math.max(0, diag.range.start.line);
+      const lineText = document.lineAt(lineIdx).text;
+      const indent = lineText.match(/^\s*/)?.[0] ?? "";
+      const comment = buildInlineIgnoreComment(ruleId, document.languageId, document.fileName);
+      const suppressAction = new vscode.CodeAction(
+        `RemMap: Suppress ${ruleId} with inline comment`,
+        vscode.CodeActionKind.QuickFix
+      );
+      const suppressEdit = new vscode.WorkspaceEdit();
+      suppressEdit.insert(document.uri, new vscode.Position(lineIdx, 0), `${indent}${comment}\n`);
+      suppressAction.edit = suppressEdit;
+      suppressAction.diagnostics = [diag];
+      actions.push(suppressAction);
+
+      const explainAction = new vscode.CodeAction(
+        `RemMap: Explain rule ${ruleId}`,
+        vscode.CodeActionKind.QuickFix
+      );
+      explainAction.command = {
+        command: "remmap.explainRule",
+        title: `Explain ${ruleId}`,
+        arguments: [ruleId],
+      };
+      explainAction.diagnostics = [diag];
+      actions.push(explainAction);
+    }
+    return actions;
   }
+}
+
+
+function updateStatusForActiveEditor(): void {
+  if (!cli || cliProblem || !isEnabled()) return;
+  const editor = vscode.window.activeTextEditor;
+  const stored = editor ? findingsByUri.get(editor.document.uri.toString()) ?? [] : [];
+  const total = stored.length;
+  const severe = stored.filter((s) => ["critical", "high"].includes((s.finding.severity || "").toLowerCase())).length;
+  if (total === 0) {
+    setStatus(`$(shield) RemMap ${cliVersion ?? ""}`.trim(), `Using remmap ${cliVersion} (${rules.size} rules). Active file is clean. Click to scan workspace.`);
+  } else {
+    const suffix = severe > 0 ? ` (${severe} high/crit)` : "";
+    setStatus(
+      `$(shield) RemMap: ${total}${suffix}`,
+      `${total} RemMap finding(s) in active file${suffix}. Click to scan workspace.`,
+      severe > 0
+    );
+  }
+}
+
+async function runExplainRuleCommand(ruleIdArg?: string): Promise<void> {
+  if (!cli && !(await detectCli(true))) return;
+  let ruleId = typeof ruleIdArg === "string" ? ruleIdArg.trim() : "";
+  if (!ruleId) {
+    const picked = await vscode.window.showInputBox({
+      prompt: "Enter a RemMap rule ID (e.g. MCP001, SKL002, INF001)",
+      placeHolder: "MCP001",
+    });
+    if (!picked) return;
+    ruleId = picked.trim();
+  }
+  try {
+    const text = await explainRule(cli!, ruleId);
+    output.clear();
+    output.appendLine(text);
+    output.show(true);
+  } catch (err) {
+    void vscode.window.showErrorMessage(`RemMap: ${(err as Error).message}`);
+  }
+}
+
+async function runScanGitDiffCommand(): Promise<void> {
+  if (!cli && !(await detectCli(true))) return;
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  if (folders.length === 0) {
+    void vscode.window.showInformationMessage("RemMap: open a git workspace folder to scan changed files.");
+    return;
+  }
+  const baseRef = config().get<string>("diffBase", "").trim() || undefined;
+  const baselinePath = config().get<string>("baselinePath", "").trim();
+  const extraArgs = baselinePath ? ["--baseline", baselinePath] : [];
+  let total = 0;
+  for (const folder of folders) {
+    if (folder.uri.scheme !== "file") continue;
+    try {
+      const result = await scanGitDiff(cli!, folder.uri.fsPath, baseRef, extraArgs);
+      const byFile = new Map<string, CliFinding[]>();
+      for (const f of result.findings) {
+        const t = f.target ?? "";
+        const abs = path.isAbsolute(t) ? t : path.join(folder.uri.fsPath, t);
+        const list = byFile.get(abs) ?? [];
+        list.push(f);
+        byFile.set(abs, list);
+      }
+      for (const [abs, list] of byFile) {
+        const uri = vscode.Uri.file(abs);
+        const open = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === abs);
+        publish(uri, open, list);
+        total += list.length;
+      }
+    } catch (err) {
+      output.appendLine(`Git diff scan failed: ${(err as Error).message}`);
+      void vscode.window.showWarningMessage(`RemMap git diff scan: ${(err as Error).message}`);
+    }
+  }
+  updateStatusForActiveEditor();
+  void vscode.window.showInformationMessage(`RemMap ${cliVersion}: git diff scan finished with ${total} finding(s).`);
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -399,6 +517,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (await detectCli(true)) await scanDocument(editor.document);
     }),
     vscode.commands.registerCommand("remmap.scanWorkspace", () => scanWorkspace()),
+    vscode.commands.registerCommand("remmap.scanGitDiff", () => runScanGitDiffCommand()),
+    vscode.commands.registerCommand("remmap.explainRule", (ruleId?: string) => runExplainRuleCommand(ruleId)),
     vscode.commands.registerCommand("remmap.showOutput", () => output.show()),
     vscode.commands.registerCommand("remmap.setupCli", () => setupCli())
   );
@@ -410,6 +530,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor(() => updateStatusForActiveEditor()),
     vscode.workspace.onDidOpenTextDocument((doc) => void scanDocument(doc)),
     vscode.workspace.onDidChangeTextDocument((e) => scheduleScan(e.document)),
     vscode.workspace.onDidSaveTextDocument((doc) => void scanDocument(doc)),

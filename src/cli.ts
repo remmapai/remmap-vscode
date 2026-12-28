@@ -36,7 +36,7 @@ export function runnerFromPath(cliPath: string): CliRunner {
 }
 
 /** Pinned remmap version used by the opt-in uvx fallback. */
-export const UVX_PINNED_VERSION = "0.4.1";
+export const UVX_PINNED_VERSION = "0.5.0";
 
 export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
   const spec = `remmap==${version}`;
@@ -135,6 +135,7 @@ export function runCli(
   args: string[],
   options: { cwd?: string; timeoutMs?: number } = {}
 ): Promise<RunResult> {
+  if (!cli) return Promise.reject(new CliNotFoundError("remmap executable not configured"));
   const runner = typeof cli === "string" ? runnerFromPath(cli) : cli;
   return new Promise((resolve, reject) => {
     const child = spawn(runner.command, [...runner.prefixArgs, ...args], {
@@ -229,9 +230,10 @@ export function mirrorRelativePath(fsPath: string, workspaceRoot: string | undef
 export async function scanBuffer(
   cli: string | CliRunner,
   text: string,
-  relativePath: string
+  relativePath: string,
+  options: { tmpRoot?: string } = {}
 ): Promise<CliScanResult> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "remmap-vscode-"));
+  const dir = fs.mkdtempSync(path.join(options.tmpRoot ?? os.tmpdir(), "remmap-vscode-"));
   try {
     const file = path.join(dir, relativePath);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -257,4 +259,49 @@ export function dedupeFindings(findings: CliFinding[]): CliFinding[] {
     out.push(f);
   }
   return out;
+}
+
+export function buildInlineIgnoreComment(ruleId: string, languageId: string, fileName = ""): string {
+  const id = ruleId.trim().toUpperCase();
+  const lang = (languageId || "").toLowerCase();
+  const ext = path.extname(fileName).toLowerCase();
+  if (
+    ["javascript", "typescript", "javascriptreact", "typescriptreact", "jsonc", "go", "rust", "java", "c", "cpp", "csharp", "swift", "kotlin"].includes(lang) ||
+    [".js", ".ts", ".jsx", ".tsx", ".jsonc", ".go", ".rs", ".java", ".c", ".cpp", ".cs", ".swift", ".kt"].includes(ext)
+  ) {
+    return `// remmap-ignore: ${id} -- <reason>`;
+  }
+  if (["html", "xml", "markdown"].includes(lang) || [".html", ".htm", ".xml", ".md"].includes(ext)) {
+    return `<!-- remmap-ignore: ${id} -- <reason> -->`;
+  }
+  if (["sql", "lua", "haskell"].includes(lang) || [".sql", ".lua", ".hs"].includes(ext)) {
+    return `-- remmap-ignore: ${id} -- <reason>`;
+  }
+  return `# remmap-ignore: ${id} -- <reason>`;
+}
+
+export async function explainRule(cli: string | CliRunner, ruleId: string): Promise<string> {
+  const id = ruleId.trim().toUpperCase();
+  const res = await runCli(cli, ["explain", id], { timeoutMs: 15000 });
+  if (res.code === 0 && res.stdout.trim()) return res.stdout;
+  throw new Error(res.stderr.trim() || `Could not explain rule ${id} (exit ${res.code})`);
+}
+
+export async function scanGitDiff(
+  cli: string | CliRunner,
+  dirPath: string,
+  baseRef?: string,
+  extraArgs: string[] = []
+): Promise<CliScanResult> {
+  const args = ["scan", dirPath, "--format", "json"];
+  if (baseRef && baseRef.trim()) args.push("--diff", baseRef.trim());
+  else args.push("--diff");
+  args.push(...extraArgs);
+  const res = await runCli(cli, args, { cwd: dirPath, timeoutMs: 60000 });
+  if (res.code === 2 && !res.stdout.includes("{")) {
+    throw new Error(res.stderr.trim() || "remmap --diff failed");
+  }
+  const parsed = parseScanJson(res.stdout);
+  parsed.findings = dedupeFindings(parsed.findings);
+  return parsed;
 }

@@ -51,7 +51,7 @@ test("uvx runner runs the pinned remmap release", async () => {
   const uvx = findTool("uvx");
   if (!uvx) return;
   const runner = uvxRunner(uvx);
-  assert.deepEqual(runner.prefixArgs, ["remmap==0.4.1"]);
+  assert.deepEqual(runner.prefixArgs, ["remmap==0.5.0"]);
   const res = await runCli(runner, ["--version"], { timeoutMs: 120000 });
-  assert.match(res.stdout, /remmap 0\.4\.1/);
+  assert.match(res.stdout, /remmap 0\.5\.0/);
 });
