@@ -1,8 +1,8 @@
 {
   "name": "remmap-vscode",
-  "displayName": "RemMap Security Auditor",
-  "description": "100% offline inline security diagnostics, hover guidance, and one-click Quick Fixes for MCP configs, AI agent skills, GitHub Actions, Dockerfiles, Terraform, Cloud IAM, and Kubernetes.",
-  "version": "0.2.1",
+  "displayName": "RemMap",
+  "description": "Inline security diagnostics from the installed remmap CLI: AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, and Snowflake. Runs locally and offline.",
+  "version": "0.3.0",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -26,11 +26,13 @@
     "security",
     "mcp",
     "ai-agent",
+    "agent-skills",
     "github-actions",
     "dockerfile",
-    "terraform",
-    "iam",
     "kubernetes",
+    "terraform",
+    "snowflake",
+    "sarif",
     "linter",
     "devsecops",
     "offline",
@@ -45,15 +47,28 @@
       {
         "command": "remmap.scanCurrentFile",
         "title": "RemMap: Scan Current File"
+      },
+      {
+        "command": "remmap.scanWorkspace",
+        "title": "RemMap: Scan Workspace"
+      },
+      {
+        "command": "remmap.showOutput",
+        "title": "RemMap: Show Output"
       }
     ],
     "configuration": {
-      "title": "RemMap Security Auditor",
+      "title": "RemMap",
       "properties": {
         "remmap.enable": {
           "type": "boolean",
           "default": true,
-          "description": "Enable inline RemMap security diagnostics."
+          "description": "Enable inline RemMap diagnostics from the remmap CLI."
+        },
+        "remmap.executablePath": {
+          "type": "string",
+          "default": "remmap",
+          "description": "Path to the remmap CLI executable (remmap 0.4.0 or newer). Leave as 'remmap' to search PATH and common install locations."
         },
         "remmap.disabledRules": {
           "type": "array",
@@ -61,7 +76,13 @@
             "type": "string"
           },
           "default": [],
-          "description": "List of RemMap rule IDs to suppress (for example, REMMAP-GHA-001 or K8S_PRIVILEGED_CONTAINER)."
+          "description": "Flagship remmap rule IDs to hide (for example, INF001 or SKL003). Run 'remmap rules' to list them."
+        },
+        "remmap.scanDelayMs": {
+          "type": "number",
+          "default": 500,
+          "minimum": 100,
+          "description": "Delay in milliseconds before re-scanning a file after edits."
         }
       }
     }

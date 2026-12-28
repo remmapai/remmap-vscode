@@ -1,31 +1,34 @@
-export type Severity = "error" | "warning" | "info";
-
-export type FileKind =
-  | "mcp"
-  | "skill"
-  | "workflow"
-  | "dockerfile"
-  | "terraform"
-  | "iam"
-  | "kubernetes"
-  | "unknown";
-
-export interface QuickFixSpec {
-  title: string;
-  replacement: string;
-  startLine: number;
-  startCol: number;
-  endLine: number;
-  endCol: number;
+/** Finding shape returned by `remmap scan <target> --format json` (flagship remmap >= 0.4). */
+export interface CliFinding {
+  rule_id: string;
+  scanner?: string;
+  title?: string;
+  message?: string;
+  severity: string;
+  target?: string;
+  line?: number | null;
+  evidence?: string;
+  remediation?: string;
+  cwe?: string[];
+  owasp_agentic?: string[];
+  owasp_mcp?: string[];
+  mitre_atlas?: string[];
+  help_uri?: string;
 }
 
-export interface RemMapDiagnostic {
-  ruleId: string;
-  severity: Severity;
-  message: string;
-  remediation: string;
-  line: number; // 0-based
-  startCol: number; // 0-based
-  endCol: number; // 0-based
-  quickFix?: QuickFixSpec;
+export interface CliScanResult {
+  tool?: string;
+  version?: string;
+  files_scanned?: number;
+  errors?: string[];
+  findings: CliFinding[];
+}
+
+/** Rule metadata returned by `remmap rules --format json`. */
+export interface CliRule {
+  rule_id: string;
+  scanner?: string;
+  severity?: string;
+  title?: string;
+  help_uri?: string;
 }

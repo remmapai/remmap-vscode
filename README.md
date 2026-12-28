@@ -1,89 +1,56 @@
-# RemMap Security Auditor for VS Code & Open VSX
+# RemMap for VS Code & Open VSX
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**100% offline** inline security diagnostics, hover remediation guidance, and one-click Quick Fixes across **44 deterministic rules** covering MCP configs, AI agent skills, GitHub Actions workflows, Dockerfiles, Terraform, Cloud IAM policies (AWS/Azure/GCP), and Kubernetes manifests. Zero telemetry, zero external API calls.
+Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, and more. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
 
-## Supported Files & Rules (44 Rules, 15 Quick Fixes)
+Everything runs locally. The extension makes no network requests and collects no telemetry.
 
-### MCP Configuration Files (`mcp.json`, `claude_desktop_config.json`, `.cursor/mcp.json`, `mcp_config.json`)
-| Rule ID | Severity | Description | Quick Fix |
-| --- | --- | --- | --- |
-| `REMMAP-MCP-001` | Error | Hardcoded API keys, tokens, or secrets in `env` or `args` | — |
-| `REMMAP-MCP-002` | Warning | Unpinned `npx -y` / `npx --yes` package invocation without explicit version | — |
-| `REMMAP-MCP-003` | Error | Shell metacharacters or command chaining in MCP arguments | — |
-| `REMMAP-MCP-004` | Warning | Cleartext `http://` or `ws://` remote MCP endpoint | Upgrade to `https://` / `wss://` |
-| `REMMAP-MCP-005` | Warning | Overly broad filesystem root (`/`, `~`, `$HOME`, `/Users`, `/home`) | — |
-| `REMMAP-MCP-006` | Warning | Wildcard `0.0.0.0` host binding | Bind to `127.0.0.1` |
+## Requirements
 
-### AI Agent Skill Files (`SKILL.md`, `*.skill.md`)
-| Rule ID | Severity | Description | Quick Fix |
-| --- | --- | --- | --- |
-| `REMMAP-SKILL-001` | Error | Remote script piped directly into a shell (`curl ... \| bash`) | — |
-| `REMMAP-SKILL-002` | Error | Direct access to SSH keys, AWS credentials, `/etc/shadow`, or `.env` files | — |
-| `REMMAP-SKILL-003` | Error | Obfuscated base64-decoded payload execution | — |
-| `REMMAP-SKILL-004` | Error | Prompt-injection or stealth instruction-override directives | — |
-| `REMMAP-SKILL-005` | Warning | Outbound file upload exfiltration or reverse-shell patterns | — |
+- VS Code 1.85 or newer (or a compatible editor such as VSCodium or Cursor).
+- The [remmap CLI](https://github.com/remmapai/remmap) 0.4.0 or newer on your machine. For example:
 
-### GitHub Actions Workflows (`.github/workflows/*.yml`, `*.yaml`)
-| Rule ID | Severity | Description | Quick Fix |
-| --- | --- | --- | --- |
-| `REMMAP-GHA-001` | Warning | Third-party action not pinned to a 40-character commit SHA | Add SHA-pinning reminder comment |
-| `REMMAP-GHA-002` | Error | `pull_request_target` combined with untrusted PR head checkout | — |
-| `REMMAP-GHA-003` | Error | Untrusted GitHub context expression interpolated in `run:` | — |
-| `REMMAP-GHA-004` | Error | Overly broad `permissions: write-all` | Replace with `contents: read` |
-| `REMMAP-GHA-005` | Error | Secrets echoed or interpolated directly into shell commands | — |
+```bash
+uv tool install remmap
+# or
+pipx install remmap
+# or
+brew install remmapai/tap/remmap
+```
 
-### Dockerfiles (`Dockerfile`, `Dockerfile.*`, `*.Dockerfile`)
-| Rule ID | Severity | Description | Quick Fix |
-| --- | --- | --- | --- |
-| `REMMAP-DOCKER-001` | Warning | Unpinned base image (`:latest` or missing tag/digest) | — |
-| `REMMAP-DOCKER-002` | Warning | Running as `USER root` or missing non-root `USER` in final stage | — |
-| `REMMAP-DOCKER-003` | Error | Remote script piped to shell in `RUN` | — |
-| `REMMAP-DOCKER-004` | Error | Hardcoded secret in `ENV` or `ARG` | — |
-| `REMMAP-DOCKER-005` | Warning | `ADD` fetching a remote HTTP/HTTPS URL without checksum verification | — |
-| `REMMAP-DOCKER-006` | Warning | World-writable `chmod 777` / `a+rwx` | Replace with `chmod 755` |
+If the CLI is not found, the status bar shows **RemMap: CLI not found**. Set `remmap.executablePath` if remmap is installed somewhere unusual.
 
-### Terraform (`*.tf`) & Cloud IAM Policies (`*policy*.json`, `*iam*.json`, AWS/Azure/GCP IAM JSON)
-| Rule ID | Severity | Description | Quick Fix |
-| --- | --- | --- | --- |
-| `IAM_WILDCARD_ADMIN` | Error | Wildcard `"Action": "*"` + `"Resource": "*"` (AWS/Terraform/Azure/GCP) | — |
-| `IAM_PUBLIC_TRUST_POLICY` | Error | Broad `sts:AssumeRole` with `"Principal": "*"` or GCP `allUsers` | — |
-| `IAM_NOT_ACTION_ALLOW` | Error | `"Effect": "Allow"` paired with `NotAction` or `NotResource` | — |
-| `TF_OPEN_SSH_RDP` | Error | Security group / firewall ingress `0.0.0.0/0` or `::/0` on SSH (22) or RDP (3389) | — |
-| `TF_PUBLIC_S3` | Error | Public S3 bucket ACL (`public-read`, `public-read-write`, `authenticated-read`) | Change to `"private"` |
-| `TF_S3_PUBLIC_ACCESS_BLOCK_DISABLED` | Error | S3 public-access block flag explicitly set to `false` | Set to `true` |
-| `TF_UNENCRYPTED_STORAGE` | Error | Unencrypted RDS/EBS/storage resource (`encrypted = false` / `storage_encrypted = false`) | Set to `true` |
-| `TF_IMDSV1_ENABLED` | Warning | EC2 metadata allows IMDSv1 (`http_tokens = "optional"`) | Enforce `"required"` |
-| `TF_PUBLIC_DB_ACCESS` | Error | Database configured with `publicly_accessible = true` | Set to `false` |
-| `SECRET_HARDCODED_KEY` | Error | Hardcoded AWS, GitHub, xAI, OpenAI/Anthropic, Google API, or PEM private keys | — |
+## Features
 
-### Kubernetes Manifests (`*.yaml`, `*.yml` containing `apiVersion:` + `kind:`)
-| Rule ID | Severity | Description | Quick Fix |
-| --- | --- | --- | --- |
-| `K8S_PRIVILEGED_CONTAINER` | Error | Container runs with `privileged: true` | Set `privileged: false` |
-| `K8S_PRIV_ESCALATION` | Error | Container permits `allowPrivilegeEscalation: true` | Set `allowPrivilegeEscalation: false` |
-| `K8S_HOST_NAMESPACE` | Error | Pod enables `hostNetwork: true`, `hostPID: true`, or `hostIPC: true` | Set to `false` |
-| `K8S_HOSTPATH_VOLUME` | Warning | Pod mounts a node `hostPath:` volume | — |
-| `K8S_RUN_AS_ROOT` | Error | Container runs with `runAsUser: 0` or `runAsNonRoot: false` | Set `10001` / `true` |
-| `K8S_READONLY_ROOTFS_FALSE` | Warning | Container explicitly sets `readOnlyRootFilesystem: false` | Set `true` |
-| `K8S_MUTABLE_IMAGE_TAG` | Warning | Container image uses `:latest` or untagged ref without `@sha256:` digest | — |
-| `K8S_CLUSTER_ADMIN_BINDING` | Error | `ClusterRoleBinding` / `RoleBinding` referencing `cluster-admin` | — |
-| `K8S_HARDCODED_ENV_SECRET` | Error | Hardcoded literal secret/API key in `env:` instead of `valueFrom.secretKeyRef` | — |
-| `K8S_DANGEROUS_CAPABILITIES` | Error | Container adds dangerous Linux capabilities (`SYS_ADMIN`, `NET_ADMIN`, `ALL`, etc.) | — |
+- Scans a file when it is opened or saved, and re-scans shortly after edits, including unsaved changes.
+- **RemMap: Scan Workspace** scans the whole workspace folder in one pass.
+- Findings use the flagship rule IDs (for example `INF002`, `SKL003`, `MCP001`) and link to the matching rule page on [remmap.com/tools](https://remmap.com/tools).
+- Hover over a finding to see the rule title, details, remediation, and OWASP / MITRE ATLAS / CWE mappings.
+- Severity mapping: critical and high are shown as errors, medium as warnings, and low and info as information.
+
+Run `remmap rules` to list every rule the CLI knows.
 
 ## Installation
 
-Download the latest `.vsix` package from [GitHub Releases](https://github.com/remmapai/remmap-vscode/releases) and install it via:
+Download the latest `.vsix` package from [GitHub Releases](https://github.com/remmapai/remmap-vscode/releases) and install it:
 
 ```bash
-code --install-extension remmap-vscode-0.2.0.vsix
+code --install-extension remmap-vscode-0.3.0.vsix
 ```
 
 ## Configuration
 
-- `remmap.enable` (`boolean`, default `true`): Toggle inline diagnostics.
-- `remmap.disabledRules` (`string[]`, default `[]`): Suppress specific rule IDs (for example, `["REMMAP-GHA-001", "K8S_MUTABLE_IMAGE_TAG"]`).
+| Setting | Default | Description |
+| --- | --- | --- |
+| `remmap.enable` | `true` | Enable inline RemMap diagnostics. |
+| `remmap.executablePath` | `"remmap"` | Path to the remmap CLI executable (0.4.0 or newer). |
+| `remmap.disabledRules` | `[]` | Flagship rule IDs to hide, for example `["INF001", "SKL003"]`. |
+| `remmap.scanDelayMs` | `500` | Delay before re-scanning a file after edits. |
+
+## Upgrading from 0.2.x
+
+Versions up to 0.2.1 bundled their own copy of 44 rules with IDs such as `REMMAP-GHA-001` and `K8S_PRIVILEGED_CONTAINER`. Version 0.3.0 uses the flagship CLI instead, so those IDs no longer appear. If `remmap.disabledRules` lists old IDs, replace them with the matching flagship IDs from `remmap rules`. The one-click Quick Fixes from 0.2.x are not included in 0.3.0; use `remmap fix` (dry-run by default) to preview safe fixes from the CLI.
 
 ## Development & Testing
 
@@ -95,6 +62,7 @@ npm run package
 
 ## Links
 
+- remmap CLI: [https://github.com/remmapai/remmap](https://github.com/remmapai/remmap)
 - Website & Tool Catalog: [https://remmap.com/tools](https://remmap.com/tools)
 - Security & Contact: [contact@remmap.com](mailto:contact@remmap.com)
 - License: [MIT](LICENSE)

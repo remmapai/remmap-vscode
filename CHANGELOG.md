@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0] - 2026-12-27
+
+- The extension now runs the installed flagship **remmap CLI** (0.4.0 or newer) and shows its findings, instead of a separate built-in rule set. Editor results now match `remmap scan` and CI, using the flagship rule IDs (for example `INF002`, `SKL003`).
+- Covers every file type the installed CLI supports, including MCP configs, agent skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, A2A Agent Cards, and LLM gateway configs.
+- Scans include unsaved edits and keep workspace folder paths, so path-based detection (such as `.github/workflows/`) works.
+- Added **RemMap: Scan Workspace** and **RemMap: Show Output** commands and a status bar indicator that reports the CLI version or a missing CLI.
+- New settings `remmap.executablePath` and `remmap.scanDelayMs`.
+- Hover text now includes the rule title, remediation, and OWASP / MITRE ATLAS / CWE mappings from the CLI.
+- Removed the bundled TypeScript rule engine and the 0.2.x Quick Fixes. Use `remmap fix` to preview fixes.
+
 ## [0.2.1] - 2026-12-25
 
 - Added **REMMAP-GHA-006** to detect bulk secret exfiltration via `toJSON(secrets)` and ARTEX `/app/data/tasks/` paths in GitHub Actions workflows.
