@@ -1,21 +1,28 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import {
+  CliRunner,
   MIN_CLI_VERSION,
+  UVX_PINNED_VERSION,
   compareVersions,
   dedupeFindings,
+  findTool,
   getCliVersion,
   loadRules,
   mirrorRelativePath,
   resolveCli,
+  runnerFromPath,
   scanBuffer,
   scanPath,
+  uvxRunner,
 } from "./cli";
+import { BufferFix, fixBuffer } from "./fix";
 import { CliFinding, CliRule } from "./types";
 
 const DIAGNOSTIC_SOURCE = "RemMap";
 const DOCS_URL = "https://remmap.com/tools";
-const INSTALL_HINT = "Install the remmap CLI (for example: uv tool install remmap, pipx install remmap, or brew install remmapai/tap/remmap), then run \"RemMap: Scan Current File\" again.";
+const INSTALL_HINT = "Run \"RemMap: Set Up remmap CLI\" to install or locate it.";
+const INSTALL_DOCS_URL = "https://github.com/remmapai/remmap#quick-start";
 
 interface StoredFinding {
   finding: CliFinding;
@@ -25,7 +32,8 @@ interface StoredFinding {
 let collection: vscode.DiagnosticCollection;
 let output: vscode.OutputChannel;
 let status: vscode.StatusBarItem;
-let cliPath: string | undefined;
+let cli: CliRunner | undefined;
+let setupPromptShown = false;
 let cliVersion: string | undefined;
 let cliProblem: string | undefined;
 let rules = new Map<string, CliRule>();
@@ -65,39 +73,137 @@ function setStatus(text: string, tooltip: string, warn = false): void {
 }
 
 async function detectCli(notify: boolean): Promise<boolean> {
-  cliPath = resolveCli(config().get<string>("executablePath", "remmap"));
+  const found = resolveCli(config().get<string>("executablePath", "remmap"));
+  cli = found ? runnerFromPath(found) : undefined;
   cliVersion = undefined;
   rules = new Map();
-  if (!cliPath) {
+  const configured = config().get<string>("executablePath", "remmap").trim();
+  const customPath = configured !== "" && configured !== "remmap";
+  if (!cli && !customPath && config().get<boolean>("useUvxFallback", false)) {
+    const uvx = findTool("uvx");
+    if (uvx) cli = uvxRunner(uvx);
+  }
+  if (!cli) {
     cliProblem = "remmap CLI not found";
-    setStatus("$(warning) RemMap: CLI not found", INSTALL_HINT, true);
-    if (notify) {
-      void vscode.window
-        .showWarningMessage(`RemMap: the remmap CLI was not found. ${INSTALL_HINT}`, "Open Settings")
-        .then((choice) => {
-          if (choice === "Open Settings") void vscode.commands.executeCommand("workbench.action.openSettings", "remmap.executablePath");
-        });
+    setStatus("$(warning) RemMap: CLI not found", `The remmap CLI was not found. ${INSTALL_HINT}`, true);
+    status.command = "remmap.setupCli";
+    if (notify || !setupPromptShown) {
+      setupPromptShown = true;
+      void offerSetup(`RemMap: the remmap CLI was not found. ${INSTALL_HINT}`);
     }
     return false;
   }
   try {
-    cliVersion = await getCliVersion(cliPath);
+    cliVersion = await getCliVersion(cli);
     if (!cliVersion || compareVersions(cliVersion, MIN_CLI_VERSION) < 0) {
       cliProblem = `remmap ${cliVersion ?? "(unknown version)"} is older than ${MIN_CLI_VERSION}`;
       setStatus("$(warning) RemMap: update CLI", `${cliProblem}. Upgrade the remmap CLI to ${MIN_CLI_VERSION} or newer.`, true);
-      if (notify) void vscode.window.showWarningMessage(`RemMap: ${cliProblem}. Upgrade the remmap CLI.`);
+      status.command = "remmap.setupCli";
+      if (notify) void offerSetup(`RemMap: ${cliProblem}. Upgrade the remmap CLI.`);
       return false;
     }
-    rules = await loadRules(cliPath);
+    rules = await loadRules(cli);
   } catch (err) {
-    cliProblem = `could not run ${cliPath}: ${(err as Error).message}`;
+    cliProblem = `could not run ${cli.label}: ${(err as Error).message}`;
     setStatus("$(warning) RemMap: CLI error", cliProblem, true);
+    status.command = "remmap.setupCli";
     output.appendLine(cliProblem);
     return false;
   }
   cliProblem = undefined;
-  setStatus(`$(shield) RemMap ${cliVersion}`, `Using remmap ${cliVersion} at ${cliPath} (${rules.size} rules). Click to scan the workspace.`);
+  status.command = "remmap.scanWorkspace";
+  const where = cli.viaUvx ? `${cli.label} (uvx fallback)` : cli.label;
+  setStatus(`$(shield) RemMap ${cliVersion}`, `Using remmap ${cliVersion} via ${where} (${rules.size} rules). Click to scan the workspace.`);
   return true;
+}
+
+async function offerSetup(message: string): Promise<void> {
+  const choice = await vscode.window.showWarningMessage(message, "Set Up remmap CLI");
+  if (choice === "Set Up remmap CLI") await setupCli();
+}
+
+interface SetupChoice extends vscode.QuickPickItem {
+  action: "uv" | "pipx" | "uvx" | "locate" | "settings" | "docs";
+}
+
+function runInTerminal(command: string): void {
+  const term = vscode.window.createTerminal({ name: "RemMap setup" });
+  term.show();
+  term.sendText(command, true);
+  output.appendLine(`RemMap setup: running "${command}" in the "RemMap setup" terminal.`);
+}
+
+async function rescanOpenDocuments(): Promise<void> {
+  if (await detectCli(false)) {
+    for (const doc of vscode.workspace.textDocuments) void scanDocument(doc);
+  }
+}
+
+/** Offer one-click ways to install or locate the remmap CLI. Nothing is installed without a choice. */
+async function setupCli(): Promise<void> {
+  const items: SetupChoice[] = [];
+  const uv = findTool("uv");
+  const pipx = findTool("pipx");
+  const uvx = findTool("uvx");
+  if (uv) {
+    items.push({ label: "$(cloud-download) Install remmap with uv", description: `uv tool install remmap==${UVX_PINNED_VERSION}`, detail: "Runs in a terminal. Installs the remmap command for your user account.", action: "uv" });
+  }
+  if (pipx) {
+    items.push({ label: "$(cloud-download) Install remmap with pipx", description: `pipx install remmap==${UVX_PINNED_VERSION}`, detail: "Runs in a terminal. Installs the remmap command for your user account.", action: "pipx" });
+  }
+  if (uvx) {
+    const on = config().get<boolean>("useUvxFallback", false);
+    items.push({
+      label: on ? "$(check) uvx fallback is on" : "$(play) Use uvx without installing",
+      description: `uvx remmap==${UVX_PINNED_VERSION}`,
+      detail: on
+        ? "Turn off the uvx fallback."
+        : "Opt in to run the pinned remmap release through uvx when the remmap command is not installed. uvx may download that release from PyPI the first time.",
+      action: "uvx",
+    });
+  }
+  items.push({ label: "$(folder-opened) Locate remmap...", detail: "Choose the remmap executable if it is installed somewhere unusual.", action: "locate" });
+  if (!uv && !pipx) {
+    items.push({ label: "$(book) Show install instructions", detail: "Neither uv nor pipx was found. Open the remmap installation guide.", action: "docs" });
+  }
+  items.push({ label: "$(gear) Open RemMap settings", action: "settings" });
+
+  const picked = await vscode.window.showQuickPick(items, { title: "Set up the remmap CLI", placeHolder: "Choose how to make the remmap CLI available" });
+  if (!picked) return;
+  switch (picked.action) {
+    case "uv":
+      runInTerminal(`uv tool install remmap==${UVX_PINNED_VERSION}`);
+      void vscode.window.showInformationMessage("RemMap: after the install finishes, run \"RemMap: Scan Current File\" to re-check.", "Re-check Now").then((c) => {
+        if (c === "Re-check Now") void rescanOpenDocuments();
+      });
+      return;
+    case "pipx":
+      runInTerminal(`pipx install remmap==${UVX_PINNED_VERSION}`);
+      void vscode.window.showInformationMessage("RemMap: after the install finishes, run \"RemMap: Scan Current File\" to re-check.", "Re-check Now").then((c) => {
+        if (c === "Re-check Now") void rescanOpenDocuments();
+      });
+      return;
+    case "uvx": {
+      const on = config().get<boolean>("useUvxFallback", false);
+      await config().update("useUvxFallback", !on, vscode.ConfigurationTarget.Global);
+      await rescanOpenDocuments();
+      return;
+    }
+    case "locate": {
+      const chosen = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false, openLabel: "Use this remmap executable" });
+      if (!chosen || chosen.length === 0) return;
+      await config().update("executablePath", chosen[0].fsPath, vscode.ConfigurationTarget.Global);
+      await rescanOpenDocuments();
+      if (cliProblem) void vscode.window.showWarningMessage(`RemMap: ${cliProblem}.`);
+      return;
+    }
+    case "docs":
+      await vscode.env.openExternal(vscode.Uri.parse(INSTALL_DOCS_URL));
+      return;
+    case "settings":
+      await vscode.commands.executeCommand("workbench.action.openSettings", "remmap.executablePath");
+      return;
+  }
 }
 
 function clearDocument(document: vscode.TextDocument): void {
@@ -134,7 +240,7 @@ async function scanDocument(document: vscode.TextDocument): Promise<void> {
     clearDocument(document);
     return;
   }
-  if (!cliPath || cliProblem) return;
+  if (!cli || cliProblem) return;
   if (Buffer.byteLength(document.getText(), "utf8") > 5 * 1024 * 1024) return;
   const key = document.uri.toString();
   const gen = (generations.get(key) ?? 0) + 1;
@@ -143,7 +249,7 @@ async function scanDocument(document: vscode.TextDocument): Promise<void> {
   const rel = mirrorRelativePath(document.uri.fsPath, folder?.uri.fsPath, path.basename(document.uri.fsPath));
   const version = document.version;
   try {
-    const result = await scanBuffer(cliPath, document.getText(), rel);
+    const result = await scanBuffer(cli, document.getText(), rel);
     if (generations.get(key) !== gen || document.version !== version) return; // stale result
     if (result.files_scanned === 0 && (result.errors ?? []).length === 0) {
       clearDocument(document);
@@ -180,7 +286,7 @@ async function scanWorkspace(): Promise<void> {
   for (const folder of folders) {
     if (folder.uri.scheme !== "file") continue;
     try {
-      const result = await scanPath(cliPath!, folder.uri.fsPath, folder.uri.fsPath);
+      const result = await scanPath(cli!, folder.uri.fsPath, folder.uri.fsPath);
       const byFile = new Map<string, CliFinding[]>();
       for (const f of result.findings) {
         const t = f.target ?? "";
@@ -233,6 +339,49 @@ class HoverProvider implements vscode.HoverProvider {
   }
 }
 
+
+const fixCache = new Map<string, { version: number; fix: Promise<BufferFix | undefined> }>();
+
+/**
+ * Quick Fixes from `remmap fix`. A fix is offered only when the CLI proposes a safe deterministic
+ * change for this file, and applying it replaces the whole buffer with the CLI's fixed text.
+ */
+class FixCodeActionProvider implements vscode.CodeActionProvider {
+  async provideCodeActions(
+    document: vscode.TextDocument,
+    _range: vscode.Range | vscode.Selection,
+    context: vscode.CodeActionContext
+  ): Promise<vscode.CodeAction[]> {
+    if (!cli || cliProblem || !isEnabled()) return [];
+    const remmapDiags = context.diagnostics.filter((d) => d.source === DIAGNOSTIC_SOURCE);
+    if (remmapDiags.length === 0) return [];
+    const key = document.uri.toString();
+    let cached = fixCache.get(key);
+    if (!cached || cached.version !== document.version) {
+      const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+      const rel = mirrorRelativePath(document.uri.fsPath, folder?.uri.fsPath, path.basename(document.uri.fsPath));
+      const text = document.getText();
+      cached = { version: document.version, fix: fixBuffer(cli, text, rel).catch((err) => {
+        output.appendLine(`remmap fix failed for ${document.uri.fsPath}: ${(err as Error).message}`);
+        return undefined;
+      }) };
+      fixCache.set(key, cached);
+    }
+    const fix = await cached.fix;
+    if (!fix || document.version !== cached.version) return [];
+    const ids = [...new Set(fix.changes.flatMap((c) => c.fix_id.split(",")))].join(", ");
+    const descriptions = [...new Set(fix.changes.map((c) => c.description))].join("; ");
+    const action = new vscode.CodeAction(`RemMap: ${descriptions} (${ids})`, vscode.CodeActionKind.QuickFix);
+    const edit = new vscode.WorkspaceEdit();
+    const full = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+    edit.replace(document.uri, full, fix.text);
+    action.edit = edit;
+    action.diagnostics = remmapDiags;
+    action.isPreferred = false;
+    return [action];
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   collection = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   output = vscode.window.createOutputChannel("RemMap");
@@ -250,7 +399,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (await detectCli(true)) await scanDocument(editor.document);
     }),
     vscode.commands.registerCommand("remmap.scanWorkspace", () => scanWorkspace()),
-    vscode.commands.registerCommand("remmap.showOutput", () => output.show())
+    vscode.commands.registerCommand("remmap.showOutput", () => output.show()),
+    vscode.commands.registerCommand("remmap.setupCli", () => setupCli())
+  );
+
+  context.subscriptions.push(
+    vscode.languages.registerCodeActionsProvider({ scheme: "file" }, new FixCodeActionProvider(), {
+      providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
+    })
   );
 
   context.subscriptions.push(

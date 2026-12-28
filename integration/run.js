@@ -5,10 +5,10 @@ const path = require("path");
     await runTests({
       vscodeExecutablePath: "/Applications/Visual Studio Code.app/Contents/MacOS/Code",
       extensionDevelopmentPath: process.env.EXT_DIR ? path.resolve(process.env.EXT_DIR) : path.resolve(__dirname, ".."),
-      extensionTestsPath: path.resolve(__dirname, "suite.js"),
+      extensionTestsPath: path.resolve(__dirname, process.env.SUITE || "suite.js"),
       launchArgs: [
         path.resolve(__dirname, "fixture"),
-        "--user-data-dir", path.resolve(__dirname, "..", "..", "vscode-user-data"),
+        "--user-data-dir", process.env.USER_DATA_DIR || path.resolve(__dirname, "..", "..", "vscode-user-data"),
         "--extensions-dir", path.resolve(__dirname, "..", "..", "vscode-extensions"),
         "--disable-workspace-trust",
         "--skip-welcome", "--skip-release-notes",

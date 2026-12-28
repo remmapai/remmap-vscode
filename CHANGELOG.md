@@ -8,7 +8,9 @@
 - Added **RemMap: Scan Workspace** and **RemMap: Show Output** commands and a status bar indicator that reports the CLI version or a missing CLI.
 - New settings `remmap.executablePath` and `remmap.scanDelayMs`.
 - Hover text now includes the rule title, remediation, and OWASP / MITRE ATLAS / CWE mappings from the CLI.
-- Removed the bundled TypeScript rule engine and the 0.2.x Quick Fixes. Use `remmap fix` to preview fixes.
+- Removed the bundled TypeScript rule engine.
+- Restored Quick Fixes using `remmap fix`. The extension computes the fix on a temporary copy of the buffer and applies the result in the editor. Only safe deterministic fixes supported by the CLI are offered.
+- Added **RemMap: Set Up remmap CLI**, which can install remmap with uv or pipx, locate an existing executable, or opt in to `uvx remmap==0.4.1` when the remmap command is missing. The uvx fallback is controlled by `remmap.useUvxFallback` and is off by default.
 
 ## [0.2.1] - 2026-12-25
 

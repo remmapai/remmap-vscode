@@ -55,6 +55,10 @@
       {
         "command": "remmap.showOutput",
         "title": "RemMap: Show Output"
+      },
+      {
+        "command": "remmap.setupCli",
+        "title": "RemMap: Set Up remmap CLI"
       }
     ],
     "configuration": {
@@ -83,6 +87,11 @@
           "default": 500,
           "minimum": 100,
           "description": "Delay in milliseconds before re-scanning a file after edits."
+        },
+        "remmap.useUvxFallback": {
+          "type": "boolean",
+          "default": false,
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.4.1 release through uvx. Off by default. uvx may download that release from PyPI the first time."
         }
       }
     }

@@ -19,7 +19,7 @@ pipx install remmap
 brew install remmapai/tap/remmap
 ```
 
-If the CLI is not found, the status bar shows **RemMap: CLI not found**. Set `remmap.executablePath` if remmap is installed somewhere unusual.
+If the CLI is not found, the status bar shows **RemMap: CLI not found**. Click it, or run **RemMap: Set Up remmap CLI**, to install remmap with uv or pipx, locate an existing remmap executable, or opt in to run the pinned `uvx remmap==0.4.1` release when uvx is available. The uvx fallback is off by default; uvx may download that release from PyPI the first time it runs.
 
 ## Features
 
@@ -27,6 +27,7 @@ If the CLI is not found, the status bar shows **RemMap: CLI not found**. Set `re
 - **RemMap: Scan Workspace** scans the whole workspace folder in one pass.
 - Findings use the flagship rule IDs (for example `INF002`, `SKL003`, `MCP001`) and link to the matching rule page on [remmap.com/tools](https://remmap.com/tools).
 - Hover over a finding to see the rule title, details, remediation, and OWASP / MITRE ATLAS / CWE mappings.
+- Quick Fixes apply the safe, deterministic changes that `remmap fix` proposes for the current file. The fix is computed on a temporary copy, then applied to the editor buffer, so it can be undone and is not written to disk until you save. A Quick Fix is offered only when `remmap fix` proposes a change.
 - Severity mapping: critical and high are shown as errors, medium as warnings, and low and info as information.
 
 Run `remmap rules` to list every rule the CLI knows.
@@ -47,10 +48,11 @@ code --install-extension remmap-vscode-0.3.0.vsix
 | `remmap.executablePath` | `"remmap"` | Path to the remmap CLI executable (0.4.0 or newer). |
 | `remmap.disabledRules` | `[]` | Flagship rule IDs to hide, for example `["INF001", "SKL003"]`. |
 | `remmap.scanDelayMs` | `500` | Delay before re-scanning a file after edits. |
+| `remmap.useUvxFallback` | `false` | When the remmap command is not installed and uvx is available, run `uvx remmap==0.4.1`. |
 
 ## Upgrading from 0.2.x
 
-Versions up to 0.2.1 bundled their own copy of 44 rules with IDs such as `REMMAP-GHA-001` and `K8S_PRIVILEGED_CONTAINER`. Version 0.3.0 uses the flagship CLI instead, so those IDs no longer appear. If `remmap.disabledRules` lists old IDs, replace them with the matching flagship IDs from `remmap rules`. The one-click Quick Fixes from 0.2.x are not included in 0.3.0; use `remmap fix` (dry-run by default) to preview safe fixes from the CLI.
+Versions up to 0.2.1 bundled their own copy of 44 rules with IDs such as `REMMAP-GHA-001` and `K8S_PRIVILEGED_CONTAINER`. Version 0.3.0 uses the flagship CLI instead, so those IDs no longer appear. If `remmap.disabledRules` lists old IDs, replace them with the matching flagship IDs from `remmap rules`. Quick Fixes in 0.3.0 come from `remmap fix`, which covers the safe deterministic fixes supported by the CLI (for example adding least-privilege workflow permissions, upgrading cleartext remote MCP URLs to HTTPS, and setting Kubernetes `privileged: false`). They are not the same set as the 15 Quick Fixes in 0.2.x.
 
 ## Development & Testing
 

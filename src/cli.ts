@@ -20,6 +20,57 @@ export interface RunResult {
 
 export class CliNotFoundError extends Error {}
 
+/**
+ * How to start the remmap CLI. Normally the executable itself; for the opt-in uvx fallback,
+ * `uvx` with the prefix arguments `remmap==<pinned version>`.
+ */
+export interface CliRunner {
+  command: string;
+  prefixArgs: string[];
+  label: string;
+  viaUvx: boolean;
+}
+
+export function runnerFromPath(cliPath: string): CliRunner {
+  return { command: cliPath, prefixArgs: [], label: cliPath, viaUvx: false };
+}
+
+/** Pinned remmap version used by the opt-in uvx fallback. */
+export const UVX_PINNED_VERSION = "0.4.1";
+
+export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
+  const spec = `remmap==${version}`;
+  return { command: uvxPath, prefixArgs: [spec], label: `uvx ${spec}`, viaUvx: true };
+}
+
+function searchDirs(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): string[] {
+  const dirs: string[] = (env.PATH ?? env.Path ?? "").split(path.delimiter).filter(Boolean);
+  if (platform === "win32") {
+    if (env.USERPROFILE) dirs.push(path.join(env.USERPROFILE, ".local", "bin"));
+    dirs.push(path.join(home, ".local", "bin"));
+  } else {
+    dirs.push(path.join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin");
+  }
+  return dirs;
+}
+
+/** Locate a helper tool such as `uv`, `uvx`, or `pipx` on PATH or in common per-user locations. */
+export function findTool(
+  name: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  home: string = os.homedir()
+): string | undefined {
+  const names = platform === "win32" ? [`${name}.exe`, `${name}.cmd`] : [name];
+  for (const dir of searchDirs(env, platform, home)) {
+    for (const n of names) {
+      const candidate = path.join(dir, n);
+      if (isExecutableFile(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
 /** Compare dotted numeric versions; returns <0, 0, >0. Non-numeric suffixes are ignored. */
 export function compareVersions(a: string, b: string): number {
   const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
@@ -80,12 +131,13 @@ export function resolveCli(
 }
 
 export function runCli(
-  cli: string,
+  cli: string | CliRunner,
   args: string[],
   options: { cwd?: string; timeoutMs?: number } = {}
 ): Promise<RunResult> {
+  const runner = typeof cli === "string" ? runnerFromPath(cli) : cli;
   return new Promise((resolve, reject) => {
-    const child = spawn(cli, args, {
+    const child = spawn(runner.command, [...runner.prefixArgs, ...args], {
       cwd: options.cwd,
       shell: false,
       windowsHide: true,
@@ -104,7 +156,7 @@ export function runCli(
     child.stderr.on("data", (d: string) => (stderr += d));
     child.on("error", (err: NodeJS.ErrnoException) => {
       clearTimeout(timer);
-      if (err.code === "ENOENT") reject(new CliNotFoundError(`remmap executable not found: ${cli}`));
+      if (err.code === "ENOENT") reject(new CliNotFoundError(`remmap executable not found: ${runner.command}`));
       else reject(err);
     });
     child.on("close", (code) => {
@@ -122,12 +174,12 @@ export function parseScanJson(stdout: string): CliScanResult {
   return data;
 }
 
-export async function getCliVersion(cli: string): Promise<string | undefined> {
+export async function getCliVersion(cli: string | CliRunner): Promise<string | undefined> {
   const res = await runCli(cli, ["--version"], { timeoutMs: 15000 });
   return parseVersion(res.stdout + "\n" + res.stderr);
 }
 
-export async function loadRules(cli: string): Promise<Map<string, CliRule>> {
+export async function loadRules(cli: string | CliRunner): Promise<Map<string, CliRule>> {
   const res = await runCli(cli, ["rules", "--format", "json"], { timeoutMs: 15000 });
   const start = res.stdout.indexOf("[");
   const map = new Map<string, CliRule>();
@@ -139,7 +191,7 @@ export async function loadRules(cli: string): Promise<Map<string, CliRule>> {
 }
 
 /** Scan a file or directory on disk. Exit code 1 (fail-on) is not used; 2 means a scan error. */
-export async function scanPath(cli: string, target: string, cwd?: string): Promise<CliScanResult> {
+export async function scanPath(cli: string | CliRunner, target: string, cwd?: string): Promise<CliScanResult> {
   const res = await runCli(cli, ["scan", target, "--format", "json"], { cwd, timeoutMs: 60000 });
   if (res.timedOut) throw new Error("remmap scan timed out");
   try {
@@ -175,7 +227,7 @@ export function mirrorRelativePath(fsPath: string, workspaceRoot: string | undef
 
 /** Scan editor text (including unsaved edits) by writing it to a private temp mirror. */
 export async function scanBuffer(
-  cli: string,
+  cli: string | CliRunner,
   text: string,
   relativePath: string
 ): Promise<CliScanResult> {
