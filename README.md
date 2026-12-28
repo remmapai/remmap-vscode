@@ -34,7 +34,13 @@ Run `remmap rules` to list every rule the CLI knows.
 
 ## Installation
 
-Download the latest `.vsix` package from [GitHub Releases](https://github.com/remmapai/remmap-vscode/releases) and install it:
+Install from [Open VSX](https://open-vsx.org/extension/remmapai/remmap-vscode) (v0.6.0). In VSCodium and other Open VSX-based editors, search for **RemMap** in the Extensions view. From the command line:
+
+```bash
+codium --install-extension remmapai.remmap-vscode
+```
+
+Or download the latest `.vsix` package from [GitHub Releases](https://github.com/remmapai/remmap-vscode/releases) and install it:
 
 ```bash
 code --install-extension remmap-vscode-0.6.0.vsix
