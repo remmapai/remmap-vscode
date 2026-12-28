@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0] - 2026-12-28
+
+### Added
+- Module selection settings `remmap.modules`, `remmap.disableModules`, and `remmap.profile`, passed to file, workspace, and git diff scans when the installed CLI is remmap 0.14.0 or newer. Unknown names are ignored, and older CLI versions keep scanning with all modules.
+- `RemMap: List Modules`, `RemMap: Run Scanner` (llms-lint, schema-audit, crawl-log, telemetry-lint, triage), `RemMap: Export Workspace Findings` (SARIF, OCSF, ECS, CEF, LEEF, JSON), `RemMap: Show SIEM Ingestion Config` (`remmap siem <platform>`), and `RemMap: List Security Packs` commands.
+- Tests for module flags, the 864-rule catalog, v0.14.0 scanners, SIEM export formats, and SIEM configs.
+
+### Changed
+- Targets flagship remmap 0.14.0 (864 built-in rules, 9 modules, 24 MCP tools). The pinned uvx fallback and the setup install commands now use `remmap==0.14.0`.
+- CI tests against remmap 0.14.0. Workflow buffer tests accept the dedicated CI pipeline rule IDs reported by remmap 0.14.0.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

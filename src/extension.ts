@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import * as path from "path";
+import * as fs from "fs";
 import {
   CliRunner,
   MIN_CLI_VERSION,
@@ -11,6 +12,16 @@ import {
   writeBaseline,
   scanGitDiff,
   dedupeFindings,
+  moduleArgs,
+  supportsV0140,
+  V0140_SCANNERS,
+  SIEM_PLATFORMS,
+  EXPORT_FORMATS,
+  listModules,
+  listPacks,
+  runExtraScanner,
+  siemConfig,
+  exportScan,
   findTool,
   getCliVersion,
   loadRules,
@@ -52,6 +63,32 @@ function config(): vscode.WorkspaceConfiguration {
 
 function isEnabled(): boolean {
   return config().get<boolean>("enable", true);
+}
+
+let moduleWarningShown = false;
+
+/** Module selection arguments from settings, honoring baseline and CLI version support. */
+function scanExtraArgs(includeBaseline: boolean): string[] {
+  const args: string[] = [];
+  if (includeBaseline) {
+    const baselinePath = config().get<string>("baselinePath", "").trim();
+    if (baselinePath) args.push("--baseline", baselinePath);
+  }
+  const sel = moduleArgs(
+    {
+      modules: config().get<string>("modules", ""),
+      disableModules: config().get<string>("disableModules", ""),
+      profile: config().get<string>("profile", ""),
+    },
+    cliVersion
+  );
+  if (sel.ignored.length) output.appendLine("RemMap: ignoring unknown module or profile name(s): " + sel.ignored.join(", "));
+  if (sel.unsupported && !moduleWarningShown) {
+    moduleWarningShown = true;
+    output.appendLine("RemMap: module selection needs remmap 0.14.0 or newer (installed: " + (cliVersion ?? "unknown") + "); scanning with all modules.");
+  }
+  args.push(...sel.args);
+  return args;
 }
 
 function disabledRules(): Set<string> {
@@ -255,7 +292,7 @@ async function scanDocument(document: vscode.TextDocument): Promise<void> {
   const rel = mirrorRelativePath(document.uri.fsPath, folder?.uri.fsPath, path.basename(document.uri.fsPath));
   const version = document.version;
   try {
-    const result = await scanBuffer(cli, document.getText(), rel);
+    const result = await scanBuffer(cli, document.getText(), rel, { extraArgs: scanExtraArgs(false) });
     if (generations.get(key) !== gen || document.version !== version) return; // stale result
     if (result.files_scanned === 0 && (result.errors ?? []).length === 0) {
       clearDocument(document);
@@ -292,8 +329,7 @@ async function scanWorkspace(): Promise<void> {
   for (const folder of folders) {
     if (folder.uri.scheme !== "file") continue;
     try {
-      const baselinePath = config().get<string>("baselinePath", "").trim();
-      const extraArgs = baselinePath ? ["--baseline", baselinePath] : [];
+      const extraArgs = scanExtraArgs(true);
       const result = await scanPath(cli!, folder.uri.fsPath, folder.uri.fsPath, extraArgs);
       const byFile = new Map<string, CliFinding[]>();
       for (const f of result.findings) {
@@ -474,8 +510,7 @@ async function runScanGitDiffCommand(): Promise<void> {
     return;
   }
   const baseRef = config().get<string>("diffBase", "").trim() || undefined;
-  const baselinePath = config().get<string>("baselinePath", "").trim();
-  const extraArgs = baselinePath ? ["--baseline", baselinePath] : [];
+  const extraArgs = scanExtraArgs(true);
   let total = 0;
   for (const folder of folders) {
     if (folder.uri.scheme !== "file") continue;
@@ -539,6 +574,119 @@ async function runWriteBaselineCommand(): Promise<void> {
   }
 }
 
+function showText(title: string, text: string): void {
+  output.appendLine("");
+  output.appendLine("=== " + title + " ===");
+  output.append(text.endsWith("\n") || text === "" ? text : text + "\n");
+  output.show(true);
+}
+
+async function requireV0140(): Promise<boolean> {
+  if (!cli && !(await detectCli(true))) return false;
+  if (!cli) return false;
+  if (!supportsV0140(cliVersion)) {
+    void vscode.window.showWarningMessage(
+      "RemMap: this command needs remmap 0.14.0 or newer (installed: " + (cliVersion ?? "unknown") + "). Run \"RemMap: Set Up remmap CLI\" to upgrade."
+    );
+    return false;
+  }
+  return true;
+}
+
+function firstWorkspaceFolder(): vscode.WorkspaceFolder | undefined {
+  return (vscode.workspace.workspaceFolders ?? []).find((f) => f.uri.scheme === "file");
+}
+
+async function runListModulesCommand(): Promise<void> {
+  if (!(await requireV0140())) return;
+  try {
+    showText("remmap modules", await listModules(cli!));
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap: " + (err as Error).message);
+  }
+}
+
+async function runListPacksCommand(): Promise<void> {
+  if (!(await requireV0140())) return;
+  try {
+    showText("remmap packs list", await listPacks(cli!));
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap: " + (err as Error).message);
+  }
+}
+
+async function runScannerCommand(): Promise<void> {
+  if (!(await requireV0140())) return;
+  const pick = await vscode.window.showQuickPick(
+    V0140_SCANNERS.map((s) => ({ label: s.label, detail: s.detail, id: s.id })),
+    { title: "RemMap: Run Scanner", placeHolder: "Choose a remmap scanner" }
+  );
+  if (!pick) return;
+  const editor = vscode.window.activeTextEditor;
+  const active = editor && editor.document.uri.scheme === "file" ? editor.document.uri : undefined;
+  const folder = firstWorkspaceFolder();
+  const choices: (vscode.QuickPickItem & { target?: string; browse?: boolean })[] = [];
+  if (active) choices.push({ label: "$(file) Current file", description: path.basename(active.fsPath), target: active.fsPath });
+  if (folder) choices.push({ label: "$(folder) Workspace folder", description: folder.uri.fsPath, target: folder.uri.fsPath });
+  choices.push({ label: "$(folder-opened) Choose file or folder...", browse: true });
+  const where = choices.length === 1 ? choices[0] : await vscode.window.showQuickPick(choices, { title: "RemMap: " + pick.id, placeHolder: "Choose what to scan" });
+  if (!where) return;
+  let target = where.target;
+  if (where.browse || !target) {
+    const uris = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: true, canSelectMany: false, openLabel: "Scan with remmap " + pick.id });
+    if (!uris || uris.length === 0) return;
+    target = uris[0].fsPath;
+  }
+  try {
+    const text = await runExtraScanner(cli!, pick.id, target, folder?.uri.fsPath);
+    showText("remmap " + pick.id + " " + target, text.trim() ? text : "No output.\n");
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap " + pick.id + ": " + (err as Error).message);
+  }
+}
+
+async function runExportFindingsCommand(): Promise<void> {
+  if (!cli && !(await detectCli(true))) return;
+  const folder = firstWorkspaceFolder();
+  if (!folder) {
+    void vscode.window.showInformationMessage("RemMap: open a folder to export findings.");
+    return;
+  }
+  const formats = EXPORT_FORMATS.filter((f) => supportsV0140(cliVersion) || (f.id !== "cef" && f.id !== "leef"));
+  const pick = await vscode.window.showQuickPick(
+    formats.map((f) => ({ label: f.id, detail: f.label, ext: f.ext, id: f.id })),
+    { title: "RemMap: Export Workspace Findings", placeHolder: "Choose an output format" }
+  );
+  if (!pick) return;
+  const dest = await vscode.window.showSaveDialog({
+    defaultUri: vscode.Uri.file(path.join(folder.uri.fsPath, "remmap-findings." + pick.ext)),
+    saveLabel: "Export",
+  });
+  if (!dest) return;
+  try {
+    const text = await exportScan(cli!, folder.uri.fsPath, pick.id, scanExtraArgs(true));
+    fs.writeFileSync(dest.fsPath, text, "utf8");
+    output.appendLine("RemMap: exported " + pick.id + " findings to " + dest.fsPath);
+    void vscode.window.showInformationMessage("RemMap: exported " + pick.id + " findings to " + path.basename(dest.fsPath) + ".");
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap export: " + (err as Error).message);
+  }
+}
+
+async function runShowSiemConfigCommand(): Promise<void> {
+  if (!(await requireV0140())) return;
+  const pick = await vscode.window.showQuickPick([...SIEM_PLATFORMS], {
+    title: "RemMap: Show SIEM Ingestion Config",
+    placeHolder: "Choose a SIEM platform (configs are local-only)",
+  });
+  if (!pick) return;
+  try {
+    showText("remmap siem " + pick, await siemConfig(cli!, pick));
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap siem: " + (err as Error).message);
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   collection = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   output = vscode.window.createOutputChannel("RemMap");
@@ -561,7 +709,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("remmap.initPolicy", () => runInitPolicyCommand()),
     vscode.commands.registerCommand("remmap.writeBaseline", () => runWriteBaselineCommand()),
     vscode.commands.registerCommand("remmap.showOutput", () => output.show()),
-    vscode.commands.registerCommand("remmap.setupCli", () => setupCli())
+    vscode.commands.registerCommand("remmap.setupCli", () => setupCli()),
+    vscode.commands.registerCommand("remmap.listModules", () => runListModulesCommand()),
+    vscode.commands.registerCommand("remmap.runScanner", () => runScannerCommand()),
+    vscode.commands.registerCommand("remmap.exportFindings", () => runExportFindingsCommand()),
+    vscode.commands.registerCommand("remmap.showSiemConfig", () => runShowSiemConfigCommand()),
+    vscode.commands.registerCommand("remmap.listPacks", () => runListPacksCommand())
   );
 
   context.subscriptions.push(

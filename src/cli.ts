@@ -36,7 +36,7 @@ export function runnerFromPath(cliPath: string): CliRunner {
 }
 
 /** Pinned remmap version used by the opt-in uvx fallback. */
-export const UVX_PINNED_VERSION = "0.6.0";
+export const UVX_PINNED_VERSION = "0.14.0";
 
 export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
   const spec = `remmap==${version}`;
@@ -231,14 +231,14 @@ export async function scanBuffer(
   cli: string | CliRunner,
   text: string,
   relativePath: string,
-  options: { tmpRoot?: string } = {}
+  options: { tmpRoot?: string; extraArgs?: string[] } = {}
 ): Promise<CliScanResult> {
   const dir = fs.mkdtempSync(path.join(options.tmpRoot ?? os.tmpdir(), "remmap-vscode-"));
   try {
     const file = path.join(dir, relativePath);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text, "utf8");
-    const result = await scanPath(cli, file, dir);
+    const result = await scanPath(cli, file, dir, options.extraArgs ?? []);
     const base = path.basename(relativePath);
     // Keep only findings for this file; a single-file scan reports the basename as target.
     result.findings = result.findings.filter((f) => !f.target || path.basename(f.target) === base);
@@ -316,4 +316,135 @@ export async function writeBaseline(cli: string | CliRunner, dirPath: string, ba
   const res = await runCli(cli, ["scan", dirPath, "--write-baseline", baselinePath, "--format", "json"], { cwd: dirPath, timeoutMs: 60000 });
   if (res.code === 0 || res.code === 1) return res.stderr.trim() || `Wrote baseline to ${baselinePath}`;
   throw new Error(res.stderr.trim() || `remmap --write-baseline failed (exit ${res.code})`);
+}
+
+/** Flagship remmap release whose capabilities this extension release targets. */
+export const FLAGSHIP_VERSION = "0.14.0";
+
+/** The nine flagship remmap modules (remmap 0.14.0). */
+export const MODULE_NAMES = [
+  "ai-security",
+  "finops",
+  "redteam",
+  "compliance",
+  "infra",
+  "network",
+  "supply-chain",
+  "secrets",
+  "runtime",
+] as const;
+
+export const PROFILE_NAMES = ["agent", "enterprise", "network", "full"] as const;
+
+/** First flagship release that accepts --modules, --disable-modules, and --profile on scan. */
+export const MODULE_FLAGS_MIN_VERSION = "0.14.0";
+
+/** First flagship release with the v0.14.0 commands, remmap siem, and CEF/LEEF scan output. */
+export const V0140_MIN_VERSION = "0.14.0";
+
+export interface ModuleSelection {
+  modules?: string;
+  disableModules?: string;
+  profile?: string;
+}
+
+function splitList(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Build --modules / --disable-modules / --profile arguments from settings.
+ * Unknown names are dropped (and reported) so a typo never breaks scanning.
+ * Nothing is passed to a CLI older than 0.14.0, which would reject the flags.
+ */
+export function moduleArgs(
+  selection: ModuleSelection,
+  cliVersion: string | undefined
+): { args: string[]; ignored: string[]; unsupported: boolean } {
+  const known = new Set<string>(MODULE_NAMES);
+  const ignored: string[] = [];
+  const modules = splitList(selection.modules).filter((m) => (known.has(m) ? true : (ignored.push(m), false)));
+  const disabled = splitList(selection.disableModules).filter((m) => (known.has(m) ? true : (ignored.push(m), false)));
+  const profile = (selection.profile ?? "").trim().toLowerCase();
+  if (profile && !(PROFILE_NAMES as readonly string[]).includes(profile)) ignored.push(profile);
+  const args: string[] = [];
+  if (modules.length) args.push("--modules", modules.join(","));
+  if (disabled.length) args.push("--disable-modules", disabled.join(","));
+  if (profile && (PROFILE_NAMES as readonly string[]).includes(profile)) args.push("--profile", profile);
+  if (args.length === 0) return { args, ignored, unsupported: false };
+  if (!cliVersion || compareVersions(cliVersion, MODULE_FLAGS_MIN_VERSION) < 0) {
+    return { args: [], ignored, unsupported: true };
+  }
+  return { args, ignored, unsupported: false };
+}
+
+export function supportsV0140(cliVersion: string | undefined): boolean {
+  return !!cliVersion && compareVersions(cliVersion, V0140_MIN_VERSION) >= 0;
+}
+
+/** v0.14.0 scanners that take a file or directory target and share the scan output formats. */
+export const V0140_SCANNERS: { id: string; label: string; detail: string }[] = [
+  { id: "llms-lint", label: "llms-lint", detail: "Lint llms.txt / llms-full.txt (LLMS001-LLMS026)" },
+  { id: "schema-audit", label: "schema-audit", detail: "Audit JSON-LD / Schema.org metadata offline (SCH001-SCH029)" },
+  { id: "crawl-log", label: "crawl-log", detail: "Analyze access logs for AI crawler activity (ACL001-ACL021)" },
+  { id: "telemetry-lint", label: "telemetry-lint", detail: "Audit OpenTelemetry GenAI configs and agent logs (TL000-TL108)" },
+  { id: "triage", label: "triage", detail: "Validate read-only first-responder triage snapshots (TRI001-TRI018)" },
+];
+
+export const SIEM_PLATFORMS = ["splunk", "elastic", "sentinel", "wazuh", "qradar", "datadog", "list"] as const;
+
+export const EXPORT_FORMATS: { id: string; ext: string; label: string }[] = [
+  { id: "sarif", ext: "sarif", label: "SARIF 2.1.0 (GitHub code scanning)" },
+  { id: "ocsf", ext: "ocsf.jsonl", label: "OCSF 1.3.0 JSONL" },
+  { id: "ecs", ext: "ecs.jsonl", label: "Elastic Common Schema (ECS) JSONL" },
+  { id: "cef", ext: "cef", label: "CEF (ArcSight, Microsoft Sentinel)" },
+  { id: "leef", ext: "leef", label: "LEEF (IBM QRadar)" },
+  { id: "json", ext: "json", label: "RemMap JSON" },
+];
+
+async function runText(cli: string | CliRunner, args: string[], cwd?: string): Promise<string> {
+  const res = await runCli(cli, args, { cwd, timeoutMs: 120000 });
+  if (res.timedOut) throw new Error("remmap " + args[0] + " timed out");
+  // Exit 1 means findings at or above --fail-on; the report itself is still valid.
+  if (res.code !== 0 && res.code !== 1) {
+    throw new Error((res.stderr || res.stdout).trim().slice(0, 400) || "remmap " + args[0] + " failed (exit " + res.code + ")");
+  }
+  return res.stdout;
+}
+
+export async function listModules(cli: string | CliRunner): Promise<string> {
+  return runText(cli, ["modules"]);
+}
+
+export async function listPacks(cli: string | CliRunner): Promise<string> {
+  return runText(cli, ["packs", "list"]);
+}
+
+export async function runExtraScanner(
+  cli: string | CliRunner,
+  scanner: string,
+  target: string,
+  cwd?: string
+): Promise<string> {
+  if (!V0140_SCANNERS.some((s) => s.id === scanner)) throw new Error("Unknown scanner " + scanner);
+  return runText(cli, [scanner, target], cwd);
+}
+
+export async function siemConfig(cli: string | CliRunner, platform: string): Promise<string> {
+  if (!(SIEM_PLATFORMS as readonly string[]).includes(platform)) throw new Error("Unknown SIEM platform " + platform);
+  return runText(cli, ["siem", platform]);
+}
+
+/** Scan a workspace and return the report rendered in a SIEM/export format. */
+export async function exportScan(
+  cli: string | CliRunner,
+  target: string,
+  format: string,
+  extraArgs: string[] = []
+): Promise<string> {
+  if (!EXPORT_FORMATS.some((f) => f.id === format)) throw new Error("Unknown export format " + format);
+  return runText(cli, ["scan", target, "--format", format, "--fail-on", "none", ...extraArgs], target);
 }

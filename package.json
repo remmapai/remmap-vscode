@@ -1,8 +1,8 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap",
-  "description": "Inline security diagnostics from the installed remmap CLI: AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, and Snowflake. Runs locally and offline.",
-  "version": "0.5.0",
+  "description": "Inline security diagnostics from the installed remmap CLI (864 rules across 9 modules in remmap 0.14.0): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
+  "version": "0.6.0",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -75,6 +75,26 @@
       {
         "command": "remmap.writeBaseline",
         "title": "RemMap: Write Baseline (.remmap-baseline.json)"
+      },
+      {
+        "command": "remmap.listModules",
+        "title": "RemMap: List Modules"
+      },
+      {
+        "command": "remmap.runScanner",
+        "title": "RemMap: Run Scanner (llms-lint, schema-audit, crawl-log, telemetry-lint, triage)"
+      },
+      {
+        "command": "remmap.exportFindings",
+        "title": "RemMap: Export Workspace Findings (SARIF, OCSF, ECS, CEF, LEEF)"
+      },
+      {
+        "command": "remmap.showSiemConfig",
+        "title": "RemMap: Show SIEM Ingestion Config"
+      },
+      {
+        "command": "remmap.listPacks",
+        "title": "RemMap: List Security Packs"
       }
     ],
     "configuration": {
@@ -88,7 +108,7 @@
         "remmap.executablePath": {
           "type": "string",
           "default": "remmap",
-          "description": "Path to the remmap CLI executable (remmap 0.4.0 or newer). Leave as 'remmap' to search PATH and common install locations."
+          "description": "Path to the remmap CLI executable (remmap 0.4.0 or newer; 0.14.0 or newer for module selection, v0.14.0 scanners, and SIEM export). Leave as 'remmap' to search PATH and common install locations."
         },
         "remmap.disabledRules": {
           "type": "array",
@@ -107,7 +127,7 @@
         "remmap.useUvxFallback": {
           "type": "boolean",
           "default": false,
-          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.6.0 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.14.0 release through uvx. Off by default. uvx may download that release from PyPI the first time."
         },
         "remmap.baselinePath": {
           "type": "string",
@@ -118,6 +138,28 @@
           "type": "string",
           "default": "",
           "description": "Optional git base ref for 'RemMap: Scan Git Diff' (leave blank to diff working tree against HEAD)."
+        },
+        "remmap.modules": {
+          "type": "string",
+          "default": "",
+          "description": "Optional comma-separated flagship modules to enable for scans (ai-security, finops, redteam, compliance, infra, network, supply-chain, secrets, runtime). Leave blank to use the CLI default. Requires remmap 0.14.0 or newer."
+        },
+        "remmap.disableModules": {
+          "type": "string",
+          "default": "",
+          "description": "Optional comma-separated flagship modules to disable for scans. Requires remmap 0.14.0 or newer."
+        },
+        "remmap.profile": {
+          "type": "string",
+          "default": "",
+          "enum": [
+            "",
+            "agent",
+            "enterprise",
+            "network",
+            "full"
+          ],
+          "description": "Optional named module preset profile for scans. Leave blank to use the CLI default. Requires remmap 0.14.0 or newer."
         }
       }
     }
