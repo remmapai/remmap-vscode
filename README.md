@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, network configs, and more. With remmap 0.19.0 the CLI provides **880 built-in rules across 10 modules** and 25 MCP tools. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
+Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, network configs, and more. With remmap 0.19.0 the CLI provides **880 built-in rules across 10 modules** and 26 MCP tools. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
 
 Everything runs locally. The extension makes no network requests and collects no telemetry.
 
@@ -34,7 +34,7 @@ Run `remmap rules` to list every rule the CLI knows.
 
 ## Installation
 
-Install from [Open VSX](https://open-vsx.org/extension/remmapai/remmap-vscode) (v0.6.2). In VSCodium and other Open VSX-based editors, search for **RemMap** in the Extensions view. From the command line:
+Install from [Open VSX](https://open-vsx.org/extension/remmapai/remmap-vscode) (v0.7.0). In VSCodium and other Open VSX-based editors, search for **RemMap** in the Extensions view. From the command line:
 
 ```bash
 codium --install-extension remmapai.remmap-vscode
@@ -43,7 +43,7 @@ codium --install-extension remmapai.remmap-vscode
 Or download the latest `.vsix` package from [GitHub Releases](https://github.com/remmapai/remmap-vscode/releases) and install it:
 
 ```bash
-code --install-extension remmap-vscode-0.6.3.vsix
+code --install-extension remmap-vscode-0.7.0.vsix
 ```
 
 ## Configuration
@@ -72,6 +72,12 @@ These commands call the installed CLI and write their report to the **RemMap** o
 - **RemMap: List Security Packs** lists the bundled Semgrep, OPA, Nuclei, and Promptfoo packs and `.remmap.toml` profiles (`remmap packs list`).
 
 The `cra` and `crosswalk` commands need their own inputs (timestamps, framework queries), so run them from a terminal.
+
+## Agent configs and runtime protection (remmap 0.18 and 0.19)
+
+- **RemMap: Scan Agent and MCP Configs** runs `remmap scan . --agents` on the workspace. It discovers AI agent, MCP, and skill configurations (for example `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.claude/`, and `SKILL.md` files) and audits them in one read-only, offline pass. Choose **This workspace only** (`--no-user-agents`) or also include user-level configs in your home folder. The discovered inventory is written to the **RemMap** output channel, and findings appear in the Problems panel like other scans. Needs remmap 0.18.0 or newer.
+- **RemMap: Set Up MCP Guard / Pre-Tool Hook** offers two choices. **Add the PreToolUse hook for Claude Code** asks for confirmation, then adds the `remmap hook pre-tool-use` hook that `remmap init --pre-tool-hook` configures to `.claude/settings.json` and keeps existing settings. **Show how to wrap an MCP server with remmap mcp-guard** prints the stdio proxy setup, including a before-and-after MCP client configuration, to the output channel and changes no files. Needs remmap 0.19.0 or newer.
+- The hook and `remmap mcp-guard` run in observe mode by default: they log and warn without blocking. Blocking is opt-in with `mode = "enforce"` in the `[runtime]` section of `.remmap.toml`. See the [embedding guide](https://remmap.com/guides/embed-remmap-and-mcp-guard).
 
 ## Upgrading from 0.2.x
 

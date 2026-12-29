@@ -32,6 +32,16 @@ import {
   scanPath,
   uvxRunner,
 } from "./cli";
+import {
+  formatInventory,
+  installPreToolHook,
+  mcpGuardInstructions,
+  resolveAgentTarget,
+  scanAgents,
+  AGENTS_MIN_VERSION,
+  RUNTIME_MIN_VERSION,
+} from "./agents";
+import * as os from "os";
 import { BufferFix, fixBuffer } from "./fix";
 import { CliFinding, CliRule } from "./types";
 
@@ -687,6 +697,121 @@ async function runShowSiemConfigCommand(): Promise<void> {
   }
 }
 
+
+async function requireCliVersion(min: string, feature: string): Promise<boolean> {
+  if (!cli && !(await detectCli(true))) return false;
+  if (!cli) return false;
+  if (!cliVersion || compareVersions(cliVersion, min) < 0) {
+    void vscode.window.showWarningMessage(
+      "RemMap: " + feature + " needs remmap " + min + " or newer (installed: " + (cliVersion ?? "unknown") + "). Run \"RemMap: Set Up remmap CLI\" to upgrade."
+    );
+    return false;
+  }
+  return true;
+}
+
+/** Run remmap scan <folder> --agents and show the findings in the Problems panel. */
+async function runScanAgentsCommand(): Promise<void> {
+  if (!(await requireCliVersion(AGENTS_MIN_VERSION, "scanning agent and MCP configs"))) return;
+  const folders = (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === "file");
+  if (folders.length === 0) {
+    void vscode.window.showInformationMessage("RemMap: open a folder to scan its agent and MCP configs.");
+    return;
+  }
+  const scope = await vscode.window.showQuickPick(
+    [
+      { label: "$(folder) This workspace only", detail: "remmap scan . --agents --no-user-agents", includeUser: false },
+      { label: "$(home) This workspace and user-level configs in your home folder", detail: "remmap scan . --agents (read-only; paths are shown relative to ~)", includeUser: true },
+    ],
+    { title: "RemMap: Scan Agent and MCP Configs", placeHolder: "Choose which agent, MCP, and skill configs to discover" }
+  );
+  if (!scope) return;
+  let total = 0;
+  let discovered = 0;
+  output.appendLine("");
+  output.appendLine("=== remmap scan --agents ===");
+  for (const folder of folders) {
+    try {
+      const result = await scanAgents(cli!, folder.uri.fsPath, { includeUser: scope.includeUser, extraArgs: scanExtraArgs(true) });
+      output.append(formatInventory(result.inventory ?? []));
+      discovered += (result.inventory ?? []).length;
+      const byFile = new Map<string, CliFinding[]>();
+      for (const f of result.findings) {
+        const abs = resolveAgentTarget(f.target ?? "", folder.uri.fsPath, os.homedir());
+        const list = byFile.get(abs) ?? [];
+        list.push(f);
+        byFile.set(abs, list);
+      }
+      for (const [abs, list] of byFile) {
+        const uri = vscode.Uri.file(abs);
+        const open = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === abs);
+        if (open && open.isDirty) continue; // the buffer scan owns unsaved files
+        publish(uri, open, list);
+        total += list.length;
+      }
+      for (const e of result.errors ?? []) output.appendLine("remmap: " + e);
+    } catch (err) {
+      output.appendLine("Agent config scan failed: " + (err as Error).message);
+      void vscode.window.showWarningMessage("RemMap agent config scan: " + (err as Error).message);
+    }
+  }
+  updateStatusForActiveEditor();
+  const msg = "RemMap " + cliVersion + ": found " + discovered + " agent, MCP, and skill config(s) with " + total + " finding(s).";
+  void vscode.window.showInformationMessage(msg, "Show Output").then((c) => {
+    if (c === "Show Output") output.show(true);
+  });
+}
+
+/** Set up the PreToolUse hook (after confirmation) or show how to wrap an MCP server with mcp-guard. */
+async function runSetupRuntimeGuardCommand(): Promise<void> {
+  if (!(await requireCliVersion(RUNTIME_MIN_VERSION, "MCP guard and pre-tool hook setup"))) return;
+  const pick = await vscode.window.showQuickPick(
+    [
+      { label: "$(shield) Add the PreToolUse hook for Claude Code", detail: "remmap init --pre-tool-hook: adds \"remmap hook pre-tool-use\" to .claude/settings.json (observe mode)", action: "hook" },
+      { label: "$(plug) Show how to wrap an MCP server with remmap mcp-guard", detail: "Prints the stdio proxy setup to the RemMap output channel; changes no files", action: "guard" },
+    ],
+    { title: "RemMap: Set Up MCP Guard / Pre-Tool Hook", placeHolder: "Choose a runtime protection" }
+  );
+  if (!pick) return;
+  if (pick.action === "guard") {
+    showText("remmap mcp-guard", mcpGuardInstructions());
+    return;
+  }
+  const folder = firstWorkspaceFolder();
+  if (!folder) {
+    void vscode.window.showInformationMessage("RemMap: open a folder to set up the pre-tool hook.");
+    return;
+  }
+  const settingsPath = path.join(folder.uri.fsPath, ".claude", "settings.json");
+  const confirm = await vscode.window.showWarningMessage(
+    "Add the RemMap PreToolUse hook to " + path.relative(folder.uri.fsPath, settingsPath) + "?",
+    {
+      modal: true,
+      detail: "This adds the command \"remmap hook pre-tool-use\" to the PreToolUse hooks in .claude/settings.json and keeps existing settings. The hook runs in observe mode by default: it logs and warns without blocking. Blocking is opt-in with mode = \"enforce\" in the [runtime] section of .remmap.toml.",
+    },
+    "Add Hook"
+  );
+  if (confirm !== "Add Hook") return;
+  try {
+    const outcome = await installPreToolHook(cli!, folder.uri.fsPath);
+    output.appendLine("");
+    output.appendLine("=== remmap init --pre-tool-hook ===");
+    if (outcome.output) output.appendLine(outcome.output);
+    output.appendLine(outcome.detail);
+    if (outcome.status === "skipped") {
+      void vscode.window.showWarningMessage("RemMap: " + outcome.detail);
+      return;
+    }
+    const open = "Open settings.json";
+    const choice = await vscode.window.showInformationMessage("RemMap: " + outcome.detail, open);
+    if (choice === open && fs.existsSync(outcome.settingsPath)) {
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(outcome.settingsPath));
+    }
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap: " + (err as Error).message);
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   collection = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   output = vscode.window.createOutputChannel("RemMap");
@@ -714,7 +839,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("remmap.runScanner", () => runScannerCommand()),
     vscode.commands.registerCommand("remmap.exportFindings", () => runExportFindingsCommand()),
     vscode.commands.registerCommand("remmap.showSiemConfig", () => runShowSiemConfigCommand()),
-    vscode.commands.registerCommand("remmap.listPacks", () => runListPacksCommand())
+    vscode.commands.registerCommand("remmap.listPacks", () => runListPacksCommand()),
+    vscode.commands.registerCommand("remmap.scanAgents", () => runScanAgentsCommand()),
+    vscode.commands.registerCommand("remmap.setupRuntimeGuard", () => runSetupRuntimeGuardCommand())
   );
 
   context.subscriptions.push(

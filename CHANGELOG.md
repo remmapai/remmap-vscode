@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.7.0] - 2026-12-29
+
+### Added
+- **RemMap: Scan Agent and MCP Configs** runs `remmap scan --agents` on the workspace, lists the discovered AI agent, MCP, and skill configurations in the RemMap output channel, and shows the findings in the Problems panel. Discovery covers the workspace only (`--no-user-agents`) or also user-level configs in the home folder. Needs remmap 0.18.0 or newer.
+- **RemMap: Set Up MCP Guard / Pre-Tool Hook** adds the `remmap hook pre-tool-use` PreToolUse hook to `.claude/settings.json` after confirmation (`remmap init --pre-tool-hook`), or shows how to wrap an MCP server with the offline `remmap mcp-guard` stdio proxy. Both run in observe mode by default; enforce mode is opt-in through the `[runtime]` section of `.remmap.toml`. Needs remmap 0.19.0 or newer.
+- Tests for agent discovery arguments, finding path mapping, inventory formatting, PreToolUse hook planning, and hook setup.
+
+### Changed
+- Targets flagship remmap 0.19.0. CI tests against remmap 0.19.0, and the uvx pin tests match the 0.19.0 pin.
+
 ## [0.6.3] - 2026-12-29
 
 ### Changed

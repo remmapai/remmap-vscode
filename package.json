@@ -2,7 +2,7 @@
   "name": "remmap-vscode",
   "displayName": "RemMap",
   "description": "Inline security diagnostics from the installed remmap CLI (880 rules across 10 modules in remmap 0.19.0): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
-  "version": "0.6.5",
+  "version": "0.7.0",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -95,6 +95,14 @@
       {
         "command": "remmap.listPacks",
         "title": "RemMap: List Security Packs"
+      },
+      {
+        "command": "remmap.scanAgents",
+        "title": "RemMap: Scan Agent and MCP Configs"
+      },
+      {
+        "command": "remmap.setupRuntimeGuard",
+        "title": "RemMap: Set Up MCP Guard / Pre-Tool Hook"
       }
     ],
     "configuration": {
