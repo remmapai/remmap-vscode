@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.3] - 2026-12-29
+
+### Changed
+- Targets flagship remmap 0.17.1, which redacts credential values in `remmap fix` previews. The pinned uvx fallback and the setup install commands now use `remmap==0.17.1`.
+
 ## [0.6.1] - 2026-12-28
 
 ### Changed
