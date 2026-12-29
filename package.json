@@ -1,8 +1,8 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap",
-  "description": "Inline security diagnostics from the installed remmap CLI (880 rules across 10 modules in remmap 0.15.1): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
-  "version": "0.6.0",
+  "description": "Inline security diagnostics from the installed remmap CLI (880 rules across 10 modules in remmap 0.15.2): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
+  "version": "0.6.1",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -127,7 +127,7 @@
         "remmap.useUvxFallback": {
           "type": "boolean",
           "default": false,
-          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.15.1 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.15.2 release through uvx. Off by default. uvx may download that release from PyPI the first time."
         },
         "remmap.baselinePath": {
           "type": "string",

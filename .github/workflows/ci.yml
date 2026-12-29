@@ -20,7 +20,7 @@ jobs:
       - name: Install released remmap CLI
         run: |
           python3 -m venv "$RUNNER_TEMP/remmap-cli"
-          "$RUNNER_TEMP/remmap-cli/bin/pip" install --disable-pip-version-check "remmap==0.15.1"
+          "$RUNNER_TEMP/remmap-cli/bin/pip" install --disable-pip-version-check "remmap==0.15.2"
           echo "$RUNNER_TEMP/remmap-cli/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/remmap-cli/bin/remmap" --version
       - run: npm test

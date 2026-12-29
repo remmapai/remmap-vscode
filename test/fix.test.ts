@@ -3,7 +3,7 @@ import * as assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { findTool, resolveCli, runCli, uvxRunner } from "../src/cli";
+import { findTool, resolveCli, runCli, uvxRunner, UVX_PINNED_VERSION } from "../src/cli";
 import { fixBuffer } from "../src/fix";
 
 const CLI = resolveCli(process.env.REMMAP_CLI || "remmap");
@@ -51,7 +51,7 @@ test("uvx runner runs the pinned remmap release", async () => {
   const uvx = findTool("uvx");
   if (!uvx) return;
   const runner = uvxRunner(uvx);
-  assert.deepEqual(runner.prefixArgs, ["remmap==0.15.1"]);
+  assert.deepEqual(runner.prefixArgs, ["remmap==0.15.2"]);
   const res = await runCli(runner, ["--version"], { timeoutMs: 120000 });
-  assert.match(res.stdout, /remmap 0\.15\.1/);
+  assert.equal(res.stdout.trim(), "remmap " + UVX_PINNED_VERSION);
 });
