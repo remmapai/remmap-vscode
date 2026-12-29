@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Targets flagship remmap 0.15.1 (880 built-in rules, 10 modules, 25 MCP tools). The pinned uvx fallback and the setup install commands now use `remmap==0.15.1`.
+- Module selection accepts the `deps` dependency and supply-chain module added in remmap 0.15.0.
+- CI tests against remmap 0.15.1.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

@@ -1,7 +1,7 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap",
-  "description": "Inline security diagnostics from the installed remmap CLI (864 rules across 9 modules in remmap 0.14.0): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
+  "description": "Inline security diagnostics from the installed remmap CLI (880 rules across 10 modules in remmap 0.15.1): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
   "version": "0.6.0",
   "publisher": "remmapai",
   "license": "MIT",
@@ -127,7 +127,7 @@
         "remmap.useUvxFallback": {
           "type": "boolean",
           "default": false,
-          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.14.0 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.15.1 release through uvx. Off by default. uvx may download that release from PyPI the first time."
         },
         "remmap.baselinePath": {
           "type": "string",
@@ -142,7 +142,7 @@
         "remmap.modules": {
           "type": "string",
           "default": "",
-          "description": "Optional comma-separated flagship modules to enable for scans (ai-security, finops, redteam, compliance, infra, network, supply-chain, secrets, runtime). Leave blank to use the CLI default. Requires remmap 0.14.0 or newer."
+          "description": "Optional comma-separated flagship modules to enable for scans (ai-security, finops, redteam, compliance, infra, network, supply-chain, deps, secrets, runtime). Leave blank to use the CLI default. Requires remmap 0.14.0 or newer."
         },
         "remmap.disableModules": {
           "type": "string",

@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, network configs, and more. With remmap 0.14.0 the CLI provides **864 built-in rules across 9 modules** and 24 MCP tools. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
+Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, network configs, and more. With remmap 0.15.1 the CLI provides **880 built-in rules across 10 modules** and 25 MCP tools. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
 
 Everything runs locally. The extension makes no network requests and collects no telemetry.
 
@@ -19,7 +19,7 @@ pipx install remmap
 brew install remmapai/tap/remmap
 ```
 
-If the CLI is not found, the status bar shows **RemMap: CLI not found**. Click it, or run **RemMap: Set Up remmap CLI**, to install remmap with uv or pipx, locate an existing remmap executable, or opt in to run the pinned `uvx remmap==0.14.0` release when uvx is available. The uvx fallback is off by default; uvx may download that release from PyPI the first time it runs.
+If the CLI is not found, the status bar shows **RemMap: CLI not found**. Click it, or run **RemMap: Set Up remmap CLI**, to install remmap with uv or pipx, locate an existing remmap executable, or opt in to run the pinned `uvx remmap==0.15.1` release when uvx is available. The uvx fallback is off by default; uvx may download that release from PyPI the first time it runs.
 
 ## Features
 
@@ -54,10 +54,10 @@ code --install-extension remmap-vscode-0.6.0.vsix
 | `remmap.executablePath` | `"remmap"` | Path to the remmap CLI executable (0.4.0 or newer). |
 | `remmap.disabledRules` | `[]` | Flagship rule IDs to hide, for example `["INF001", "SKL003"]`. |
 | `remmap.scanDelayMs` | `500` | Delay before re-scanning a file after edits. |
-| `remmap.useUvxFallback` | `false` | When the remmap command is not installed and uvx is available, run `uvx remmap==0.14.0`. |
+| `remmap.useUvxFallback` | `false` | When the remmap command is not installed and uvx is available, run `uvx remmap==0.15.1`. |
 | `remmap.baselinePath` | `""` | Optional baseline JSON file used to suppress pre-existing findings in workspace and git diff scans. |
 | `remmap.diffBase` | `""` | Optional git base ref for **RemMap: Scan Git Diff**. |
-| `remmap.modules` | `""` | Comma-separated flagship modules to enable: `ai-security`, `finops`, `redteam`, `compliance`, `infra`, `network`, `supply-chain`, `secrets`, `runtime`. Requires remmap 0.14.0 or newer. |
+| `remmap.modules` | `""` | Comma-separated flagship modules to enable: `ai-security`, `finops`, `redteam`, `compliance`, `infra`, `network`, `supply-chain`, `deps`, `secrets`, `runtime`. Requires remmap 0.14.0 or newer. |
 | `remmap.disableModules` | `""` | Comma-separated flagship modules to disable. Requires remmap 0.14.0 or newer. |
 | `remmap.profile` | `""` | Named module preset: `agent`, `enterprise`, `network`, or `full`. Requires remmap 0.14.0 or newer. |
 
@@ -65,7 +65,7 @@ code --install-extension remmap-vscode-0.6.0.vsix
 
 These commands call the installed CLI and write their report to the **RemMap** output channel. They need remmap 0.14.0 or newer.
 
-- **RemMap: List Modules** shows the 9 flagship modules, their rule counts, and preset profiles (`remmap modules`).
+- **RemMap: List Modules** shows the 10 flagship modules, their rule counts, and preset profiles (`remmap modules`).
 - **RemMap: Run Scanner** runs `llms-lint`, `schema-audit`, `crawl-log`, `telemetry-lint`, or `triage` on the current file, the workspace folder, or a file or folder you choose.
 - **RemMap: Export Workspace Findings** saves a workspace scan as SARIF 2.1.0, OCSF 1.3.0, ECS, CEF, LEEF, or JSON for SIEM ingestion.
 - **RemMap: Show SIEM Ingestion Config** prints the local-only `remmap siem <platform>` configuration for Splunk, Elastic, Sentinel, Wazuh, QRadar, or Datadog.

@@ -36,7 +36,7 @@ export function runnerFromPath(cliPath: string): CliRunner {
 }
 
 /** Pinned remmap version used by the opt-in uvx fallback. */
-export const UVX_PINNED_VERSION = "0.14.0";
+export const UVX_PINNED_VERSION = "0.15.1";
 
 export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
   const spec = `remmap==${version}`;
@@ -319,9 +319,9 @@ export async function writeBaseline(cli: string | CliRunner, dirPath: string, ba
 }
 
 /** Flagship remmap release whose capabilities this extension release targets. */
-export const FLAGSHIP_VERSION = "0.14.0";
+export const FLAGSHIP_VERSION = "0.15.1";
 
-/** The nine flagship remmap modules (remmap 0.14.0). */
+/** The ten flagship remmap modules (remmap 0.15.1). */
 export const MODULE_NAMES = [
   "ai-security",
   "finops",
@@ -330,6 +330,7 @@ export const MODULE_NAMES = [
   "infra",
   "network",
   "supply-chain",
+  "deps",
   "secrets",
   "runtime",
 ] as const;

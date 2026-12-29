@@ -24,12 +24,13 @@ import {
 
 const CLI = resolveCli(process.env.REMMAP_CLI || "remmap");
 
-test("uvx fallback pins the flagship 0.14.0 release", () => {
-  assert.equal(UVX_PINNED_VERSION, "0.14.0");
+test("uvx fallback pins the flagship 0.15.1 release", () => {
+  assert.equal(UVX_PINNED_VERSION, "0.15.1");
 });
 
 test("moduleArgs builds module flags only for remmap 0.14.0 or newer", () => {
-  assert.equal(MODULE_NAMES.length, 9);
+  assert.equal(MODULE_NAMES.length, 10);
+  assert.ok((MODULE_NAMES as readonly string[]).includes("deps"));
   assert.deepEqual(moduleArgs({}, "0.14.0").args, []);
   assert.deepEqual(moduleArgs({ modules: "infra, network", profile: "full" }, "0.14.0").args, [
     "--modules",
@@ -48,12 +49,14 @@ test("moduleArgs builds module flags only for remmap 0.14.0 or newer", () => {
   assert.equal(supportsV0140("0.14.0"), true);
 });
 
-test("flagship 0.14.0 exposes 864 rules across 9 modules", async () => {
+test("flagship exposes the rule catalog and every module the extension knows", async () => {
   assert.ok(CLI, "remmap CLI not found on PATH");
   const v = await getCliVersion(CLI!);
   if (!supportsV0140(v)) return; // older pinned CLI in other environments
   const rules = await loadRules(CLI!);
-  assert.equal(rules.size, 864);
+  // 0.14.x shipped 864 rules across 9 modules; 0.15.0 added the deps module (880 rules, 10 modules).
+  if (v && v.startsWith("0.15.")) assert.equal(rules.size, 880);
+  else assert.equal(rules.size, 864);
   const modules = await listModules(CLI!);
   for (const m of MODULE_NAMES) assert.ok(modules.includes(m), "missing module " + m);
 });
