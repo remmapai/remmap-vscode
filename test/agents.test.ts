@@ -37,12 +37,12 @@ test("agentScanArgs targets the workspace and limits discovery to the repository
   assert.deepEqual(agentScanArgs("/repo", { extraArgs: ["--baseline", "b.json"] }).slice(-2), ["--baseline", "b.json"]);
 });
 
-test("version gates for scan --agents (0.18.0) and runtime guard (0.19.0)", () => {
+test("version gates for scan --agents (0.18.0) and runtime guard (0.19.1)", () => {
   assert.equal(supportsAgents("0.17.1"), false);
   assert.equal(supportsAgents("0.18.0"), true);
   assert.equal(supportsAgents(undefined), false);
   assert.equal(supportsRuntime("0.18.0"), false);
-  assert.equal(supportsRuntime("0.19.0"), true);
+  assert.equal(supportsRuntime("0.19.1"), true);
 });
 
 test("resolveAgentTarget maps repo-relative, home-relative, and absolute targets", () => {

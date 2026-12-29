@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.1] - 2026-12-29
+
+- Bump pinned flagship remmap CLI version to 0.19.1 (hardened embed API, mcp-guard proxy, PreToolUse hook, and fixed init --pre-tool-hook --yes).
+
 ## [0.7.0] - 2026-12-29
 
 ### Added

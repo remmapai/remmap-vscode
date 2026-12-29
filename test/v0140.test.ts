@@ -24,8 +24,8 @@ import {
 
 const CLI = resolveCli(process.env.REMMAP_CLI || "remmap");
 
-test("uvx fallback pins the flagship 0.19.0 release", () => {
-  assert.equal(UVX_PINNED_VERSION, "0.19.0");
+test("uvx fallback pins the flagship 0.19.1 release", () => {
+  assert.equal(UVX_PINNED_VERSION, "0.19.1");
 });
 
 test("moduleArgs builds module flags only for remmap 0.14.0 or newer", () => {
