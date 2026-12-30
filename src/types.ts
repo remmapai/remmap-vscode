@@ -32,3 +32,49 @@ export interface CliRule {
   title?: string;
   help_uri?: string;
 }
+
+export interface OptimizationRoutingRecommendation {
+  tier1_deterministic_candidates?: number;
+  tier2_small_model_candidates?: number;
+  tier3_keep_frontier_or_optimize?: number;
+  summary?: string;
+}
+
+export interface OptimizationSummary {
+  total_findings?: number;
+  estimated_tokens_saved_per_turn?: number;
+  tokens_per_10k_turns?: number;
+  by_category?: Record<string, number>;
+  offload_score?: number;
+  estimated_deterministic_offload_pct?: number;
+  routing_recommendation?: OptimizationRoutingRecommendation;
+}
+
+/** Result returned by `remmap optimize <target> --format json` (flagship remmap >= 0.24.0). */
+export interface CliOptimizeResult extends CliScanResult {
+  subcommand?: string;
+  target?: string;
+  scanners_run?: string[];
+  optimization_summary?: OptimizationSummary;
+}
+
+export interface CliRulePackInfo {
+  id?: string;
+  name?: string;
+  version?: string;
+  rules?: number;
+  rule_count?: number;
+}
+
+/** Result returned by `remmap rules sync --format json` (flagship remmap >= 0.23.0). */
+export interface CliRuleSyncResult {
+  ok: boolean;
+  source_url?: string;
+  cache_dir?: string;
+  offline?: boolean;
+  fallback_used?: boolean;
+  synced?: Array<string | CliRulePackInfo>;
+  cached?: Array<string | CliRulePackInfo>;
+  warnings?: string[];
+  errors?: string[];
+}

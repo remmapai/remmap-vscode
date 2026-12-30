@@ -1,8 +1,8 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap",
-  "description": "Inline security diagnostics from the installed remmap CLI (880 rules across 10 modules in remmap 0.19.1): AI agents, MCP configs, skills, GitHub Actions, Dockerfiles, Kubernetes, Terraform, Snowflake, network configs, and more. Runs locally and offline.",
-  "version": "0.7.1",
+  "description": "Inline AI security & optimization diagnostics from the installed remmap CLI (909 rules across 11 modules in remmap 0.25.0): MCP configs, AI agents, skills, Deterministic Offload Score, auto-fix previews, live rulepack sync, CI/CD, IaC, and more. Runs locally and offline.",
+  "version": "0.8.0",
   "publisher": "remmapai",
   "license": "MIT",
   "homepage": "https://remmap.com/tools",
@@ -36,7 +36,10 @@
     "linter",
     "devsecops",
     "offline",
-    "remmap"
+    "remmap",
+    "optimization",
+    "finops",
+    "deterministic-offload"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -103,6 +106,18 @@
       {
         "command": "remmap.setupRuntimeGuard",
         "title": "RemMap: Set Up MCP Guard / Pre-Tool Hook"
+      },
+      {
+        "command": "remmap.optimizeWorkspace",
+        "title": "RemMap: Optimize & Deterministic Offload Score"
+      },
+      {
+        "command": "remmap.previewFixes",
+        "title": "RemMap: Preview Auto-Fixes"
+      },
+      {
+        "command": "remmap.syncRules",
+        "title": "RemMap: Sync Live Rulepacks"
       }
     ],
     "configuration": {
@@ -135,7 +150,7 @@
         "remmap.useUvxFallback": {
           "type": "boolean",
           "default": false,
-          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.19.1 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.25.0 release through uvx. Off by default. uvx may download that release from PyPI the first time."
         },
         "remmap.baselinePath": {
           "type": "string",
@@ -150,7 +165,7 @@
         "remmap.modules": {
           "type": "string",
           "default": "",
-          "description": "Optional comma-separated flagship modules to enable for scans (ai-security, finops, redteam, compliance, infra, network, supply-chain, deps, secrets, runtime). Leave blank to use the CLI default. Requires remmap 0.14.0 or newer."
+          "description": "Optional comma-separated flagship modules to enable for scans (ai-security, optimization, finops, redteam, compliance, infra, network, supply-chain, deps, secrets, runtime). Leave blank to use the CLI default. Requires remmap 0.14.0 or newer."
         },
         "remmap.disableModules": {
           "type": "string",

@@ -4,7 +4,12 @@ import * as fs from "fs";
 import {
   CliRunner,
   MIN_CLI_VERSION,
+  OPTIMIZE_MIN_VERSION,
+  RULES_SYNC_MIN_VERSION,
   UVX_PINNED_VERSION,
+  optimizePath,
+  previewFixes,
+  syncRules,
   buildInlineIgnoreComment,
   compareVersions,
   explainRule,
@@ -812,6 +817,123 @@ async function runSetupRuntimeGuardCommand(): Promise<void> {
   }
 }
 
+
+function formatPackList(packs: Array<string | { id?: string; name?: string; version?: string }> | undefined): string[] {
+  if (!Array.isArray(packs)) return [];
+  return packs.map((p) => {
+    if (typeof p === "string") return p;
+    const label = p.id || p.name || "pack";
+    return p.version ? label + "@" + p.version : label;
+  });
+}
+
+/** Run `remmap optimize` on the workspace, publish OPT001-OPT019 diagnostics, and report Deterministic Offload Score. */
+async function runOptimizeWorkspaceCommand(): Promise<void> {
+  if (!(await requireCliVersion(OPTIMIZE_MIN_VERSION, "AI Optimization and Deterministic Offload Scoring"))) return;
+  const folders = vscode.workspace.workspaceFolders;
+  if (!folders || folders.length === 0) {
+    void vscode.window.showInformationMessage("RemMap: open a workspace folder to run optimization.");
+    return;
+  }
+  let totalFindings = 0;
+  let totalTokensSaved = 0;
+  let maxOffloadScore = 0;
+  output.appendLine("");
+  output.appendLine("=== remmap optimize ===");
+  for (const folder of folders) {
+    try {
+      const res = await optimizePath(cli!, folder.uri.fsPath, folder.uri.fsPath);
+      const byFile = new Map<string, CliFinding[]>();
+      for (const f of res.findings) {
+        if (!f.target) continue;
+        const abs = path.isAbsolute(f.target) ? f.target : path.resolve(folder.uri.fsPath, f.target);
+        const list = byFile.get(abs) ?? [];
+        list.push(f);
+        byFile.set(abs, list);
+      }
+      for (const [abs, list] of byFile) {
+        const uri = vscode.Uri.file(abs);
+        const open = vscode.workspace.textDocuments.find((d) => d.uri.fsPath === abs);
+        if (open && open.isDirty) continue;
+        publish(uri, open, list);
+        totalFindings += list.length;
+      }
+      const summary = res.optimization_summary;
+      const offload = summary?.offload_score ?? 0;
+      const tokensPerTurn = summary?.estimated_tokens_saved_per_turn ?? 0;
+      const offloadPct = summary?.estimated_deterministic_offload_pct ?? 0;
+      if (offload > maxOffloadScore) maxOffloadScore = offload;
+      totalTokensSaved += tokensPerTurn;
+      output.appendLine("Folder: " + folder.uri.fsPath);
+      output.appendLine("  Findings: " + res.findings.length + " | Deterministic Offload Score: " + offload + "/100 (" + offloadPct + "% offloadable)");
+      output.appendLine("  Estimated savings: ~" + tokensPerTurn + " tokens/turn (~" + (summary?.tokens_per_10k_turns ?? tokensPerTurn * 10000) + " tokens per 10k turns)");
+      if (summary?.routing_recommendation?.summary) {
+        output.appendLine("  Routing: " + summary.routing_recommendation.summary);
+      }
+      for (const e of res.errors ?? []) output.appendLine("  remmap: " + e);
+    } catch (err) {
+      output.appendLine("Optimization failed for " + folder.uri.fsPath + ": " + (err as Error).message);
+      void vscode.window.showWarningMessage("RemMap optimize: " + (err as Error).message);
+    }
+  }
+  updateStatusForActiveEditor();
+  const msg =
+    "RemMap Optimize: Offload Score " +
+    maxOffloadScore +
+    "/100 | ~" +
+    totalTokensSaved +
+    " tokens/turn saved | " +
+    totalFindings +
+    " finding(s).";
+  void vscode.window.showInformationMessage(msg, "Show Output").then((c) => {
+    if (c === "Show Output") output.show(true);
+  });
+}
+
+/** Preview safe deterministic auto-fixes in the RemMap output channel (read-only --dry-run). */
+async function runPreviewFixesCommand(): Promise<void> {
+  if (!(await detectCli(true))) return;
+  const folder = firstWorkspaceFolder();
+  if (!folder) {
+    void vscode.window.showInformationMessage("RemMap: open a workspace folder to preview auto-fixes.");
+    return;
+  }
+  try {
+    const out = await previewFixes(cli!, folder.uri.fsPath, folder.uri.fsPath);
+    showText("remmap fix --dry-run (" + folder.name + ")", out || "No deterministic auto-fixes proposed.");
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap preview auto-fixes: " + (err as Error).message);
+  }
+}
+
+/** Sync live RemMap rulepacks (pulse-threats, ai-optimization) via `remmap rules sync`. */
+async function runSyncRulesCommand(): Promise<void> {
+  if (!(await requireCliVersion(RULES_SYNC_MIN_VERSION, "Live rulepack sync"))) return;
+  try {
+    const res = await syncRules(cli!, false);
+    const synced = formatPackList(res.synced);
+    const cached = formatPackList(res.cached);
+    const lines = [
+      "Source: " + (res.source_url ?? "https://remmap.com/rules/manifest.json"),
+      "Status: " + (res.ok ? "OK" : "FAILED"),
+      "Synced packs (" + synced.length + "): " + (synced.length ? synced.join(", ") : "none"),
+      "Cached packs (" + cached.length + "): " + (cached.length ? cached.join(", ") : "none"),
+    ];
+    for (const w of res.warnings ?? []) lines.push("Warning: " + w);
+    for (const e of res.errors ?? []) lines.push("Error: " + e);
+    showText("remmap rules sync", lines.join("\n"));
+    const allPacks = synced.length ? synced : cached;
+    const msg = res.ok
+      ? "RemMap rules sync: " + (allPacks.length ? allPacks.join(", ") : "up to date") + "."
+      : "RemMap rules sync reported errors. See Output for details.";
+    void vscode.window.showInformationMessage(msg, "Show Output").then((c) => {
+      if (c === "Show Output") output.show(true);
+    });
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap rules sync: " + (err as Error).message);
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   collection = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   output = vscode.window.createOutputChannel("RemMap");
@@ -841,7 +963,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("remmap.showSiemConfig", () => runShowSiemConfigCommand()),
     vscode.commands.registerCommand("remmap.listPacks", () => runListPacksCommand()),
     vscode.commands.registerCommand("remmap.scanAgents", () => runScanAgentsCommand()),
-    vscode.commands.registerCommand("remmap.setupRuntimeGuard", () => runSetupRuntimeGuardCommand())
+    vscode.commands.registerCommand("remmap.setupRuntimeGuard", () => runSetupRuntimeGuardCommand()),
+    vscode.commands.registerCommand("remmap.optimizeWorkspace", () => runOptimizeWorkspaceCommand()),
+    vscode.commands.registerCommand("remmap.previewFixes", () => runPreviewFixesCommand()),
+    vscode.commands.registerCommand("remmap.syncRules", () => runSyncRulesCommand())
   );
 
   context.subscriptions.push(

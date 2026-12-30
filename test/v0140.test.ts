@@ -24,12 +24,12 @@ import {
 
 const CLI = resolveCli(process.env.REMMAP_CLI || "remmap");
 
-test("uvx fallback pins the flagship 0.19.1 release", () => {
-  assert.equal(UVX_PINNED_VERSION, "0.19.1");
+test("uvx fallback pins the flagship 0.25.0 release", () => {
+  assert.equal(UVX_PINNED_VERSION, "0.25.0");
 });
 
 test("moduleArgs builds module flags only for remmap 0.14.0 or newer", () => {
-  assert.equal(MODULE_NAMES.length, 10);
+  assert.equal(MODULE_NAMES.length, 11);
   assert.ok((MODULE_NAMES as readonly string[]).includes("deps"));
   assert.deepEqual(moduleArgs({}, "0.14.0").args, []);
   assert.deepEqual(moduleArgs({ modules: "infra, network", profile: "full" }, "0.14.0").args, [

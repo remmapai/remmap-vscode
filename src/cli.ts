@@ -7,7 +7,7 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { CliFinding, CliRule, CliScanResult } from "./types";
+import { CliFinding, CliOptimizeResult, CliRule, CliRuleSyncResult, CliScanResult } from "./types";
 
 export const MIN_CLI_VERSION = "0.4.0";
 
@@ -36,7 +36,7 @@ export function runnerFromPath(cliPath: string): CliRunner {
 }
 
 /** Pinned remmap version used by the opt-in uvx fallback. */
-export const UVX_PINNED_VERSION = "0.19.1";
+export const UVX_PINNED_VERSION = "0.25.0";
 
 export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
   const spec = `remmap==${version}`;
@@ -319,11 +319,12 @@ export async function writeBaseline(cli: string | CliRunner, dirPath: string, ba
 }
 
 /** Flagship remmap release whose capabilities this extension release targets. */
-export const FLAGSHIP_VERSION = "0.19.1";
+export const FLAGSHIP_VERSION = "0.25.0";
 
-/** The ten flagship remmap modules (remmap 0.19.1). */
+/** The eleven flagship remmap modules (remmap 0.25.0). */
 export const MODULE_NAMES = [
   "ai-security",
+  "optimization",
   "finops",
   "redteam",
   "compliance",
@@ -448,4 +449,69 @@ export async function exportScan(
 ): Promise<string> {
   if (!EXPORT_FORMATS.some((f) => f.id === format)) throw new Error("Unknown export format " + format);
   return runText(cli, ["scan", target, "--format", format, "--fail-on", "none", ...extraArgs], target);
+}
+
+export const OPTIMIZE_MIN_VERSION = "0.24.0";
+export const RULES_SYNC_MIN_VERSION = "0.23.0";
+
+export function parseOptimizeJson(stdout: string): CliOptimizeResult {
+  const parsed = JSON.parse(stdout) as CliOptimizeResult;
+  if (!parsed || !Array.isArray(parsed.findings)) {
+    throw new Error("Unexpected remmap optimize JSON output (missing findings array)");
+  }
+  return parsed;
+}
+
+/** Run `remmap optimize <target> --format json` and return findings plus Deterministic Offload Score summary. */
+export async function optimizePath(
+  cli: string | CliRunner,
+  target: string,
+  cwd?: string,
+  extraArgs: string[] = []
+): Promise<CliOptimizeResult> {
+  const res = await runCli(
+    cli,
+    ["optimize", target, "--format", "json", "--fail-on", "none", ...extraArgs],
+    { cwd }
+  );
+  if (!res.stdout.trim()) {
+    throw new Error(res.stderr.trim() || "remmap optimize exited with code " + res.code);
+  }
+  return parseOptimizeJson(res.stdout);
+}
+
+/** Preview deterministic auto-fixes without writing to disk (`remmap fix <target> --dry-run`). */
+export async function previewFixes(
+  cli: string | CliRunner,
+  target: string,
+  cwd?: string
+): Promise<string> {
+  const res = await runCli(cli, ["fix", target, "--dry-run"], { cwd });
+  const combined = (res.stdout || res.stderr || "").trim();
+  if (res.code !== 0 && !combined) {
+    throw new Error("remmap fix --dry-run exited with code " + res.code);
+  }
+  return combined;
+}
+
+export function parseRulesSyncJson(stdout: string): CliRuleSyncResult {
+  const parsed = JSON.parse(stdout) as CliRuleSyncResult;
+  if (!parsed || typeof parsed.ok !== "boolean") {
+    throw new Error("Unexpected remmap rules sync JSON output");
+  }
+  return parsed;
+}
+
+/** Sync live RemMap rulepacks (`remmap rules sync --format json`). */
+export async function syncRules(
+  cli: string | CliRunner,
+  offline = false
+): Promise<CliRuleSyncResult> {
+  const args = ["rules", "sync", "--format", "json"];
+  if (offline) args.push("--offline");
+  const res = await runCli(cli, args);
+  if (!res.stdout.trim()) {
+    throw new Error(res.stderr.trim() || "remmap rules sync exited with code " + res.code);
+  }
+  return parseRulesSyncJson(res.stdout);
 }

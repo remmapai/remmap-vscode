@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0] - 2026-12-30
+
+### Added
+- **RemMap: Optimize & Deterministic Offload Score** (`remmap.optimizeWorkspace`): runs `remmap optimize <workspace> --format json`, publishes `OPT001`–`OPT019` findings to the Problems panel, and reports the **0–100 Deterministic Offload Score**, estimated tokens saved per turn, and 3-tier routing recommendation.
+- **RemMap: Preview Auto-Fixes** (`remmap.previewFixes`): runs read-only `remmap fix <workspace> --dry-run` and displays proposed deterministic fixes in the RemMap output channel.
+- **RemMap: Sync Live Rulepacks** (`remmap.syncRules`): runs `remmap rules sync` and reports synced verified rulepacks (`pulse-threats`, `ai-optimization`).
+- Added `optimization` to flagship `MODULE_NAMES` (11 modules total) and unit/integration tests in `test/v0250.test.ts`.
+
+### Changed
+- Targets flagship `remmap 0.25.0` (909 rules across 11 modules, polyglot AI Optimization + Deterministic Workload Offloading, new MCP CVE rules).
 ## [0.7.1] - 2026-12-29
 
 - Bump pinned flagship remmap CLI version to 0.19.1 (hardened embed API, mcp-guard proxy, PreToolUse hook, and fixed init --pre-tool-hook --yes).
