@@ -1,7 +1,7 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap",
-  "description": "Inline AI security & optimization diagnostics from the installed remmap CLI (924 rules across 11 modules in remmap 0.28.0): MCP configs, MCP token-budget analyzer, AI agents, skills, Deterministic Offload Score, auto-fix previews, zero-CDN HTML reports, live rulepack sync, CI/CD, IaC, and more. Runs locally and offline.",
+  "description": "Inline AI security & optimization diagnostics from the installed remmap CLI (924 rules across 11 modules in remmap 0.28.1): MCP configs, MCP token-budget analyzer, AI agents, skills, Deterministic Offload Score, auto-fix previews, zero-CDN HTML reports, live rulepack sync, CI/CD, IaC, and more. Runs locally and offline.",
   "version": "0.9.0",
   "publisher": "remmapai",
   "license": "MIT",
@@ -158,7 +158,7 @@
         "remmap.useUvxFallback": {
           "type": "boolean",
           "default": false,
-          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.28.0 release through uvx. Off by default. uvx may download that release from PyPI the first time."
+          "description": "When the remmap command is not installed and uvx is available, run the pinned remmap 0.28.1 release through uvx. Off by default. uvx may download that release from PyPI the first time."
         },
         "remmap.baselinePath": {
           "type": "string",
