@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Targets flagship remmap 0.27.0 (919 rules across 11 modules) and updates the pinned uvx fallback to remmap==0.27.0.
+
 ## [0.9.0] - 2026-12-30
 
 ### Added
