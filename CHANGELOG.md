@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-31
+
+- Targets flagship remmap 0.28.3 (935 rules across 11 modules) and updates the pinned uvx fallback to remmap==0.28.3.
+- Verified loading and remediation details for the new rules: MCP040, MCP041, OPT026.
+
 ## [0.9.1] - 2026-12-31
 
 - Targets flagship remmap 0.28.2 (932 rules across 11 modules) and updates the pinned uvx fallback to remmap==0.28.2.
