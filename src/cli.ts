@@ -7,7 +7,7 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { CliFinding, CliOptimizeResult, CliRule, CliRuleSyncResult, CliScanResult } from "./types";
+import { CliFinding, CliMcpBudgetResult, CliOptimizeResult, CliRule, CliRuleSyncResult, CliScanResult } from "./types";
 
 export const MIN_CLI_VERSION = "0.4.0";
 
@@ -36,7 +36,7 @@ export function runnerFromPath(cliPath: string): CliRunner {
 }
 
 /** Pinned remmap version used by the opt-in uvx fallback. */
-export const UVX_PINNED_VERSION = "0.25.0";
+export const UVX_PINNED_VERSION = "0.26.0";
 
 export function uvxRunner(uvxPath: string, version: string = UVX_PINNED_VERSION): CliRunner {
   const spec = `remmap==${version}`;
@@ -319,9 +319,9 @@ export async function writeBaseline(cli: string | CliRunner, dirPath: string, ba
 }
 
 /** Flagship remmap release whose capabilities this extension release targets. */
-export const FLAGSHIP_VERSION = "0.25.0";
+export const FLAGSHIP_VERSION = "0.26.0";
 
-/** The eleven flagship remmap modules (remmap 0.25.0). */
+/** The eleven flagship remmap modules (remmap 0.26.0). */
 export const MODULE_NAMES = [
   "ai-security",
   "optimization",
@@ -514,4 +514,235 @@ export async function syncRules(
     throw new Error(res.stderr.trim() || "remmap rules sync exited with code " + res.code);
   }
   return parseRulesSyncJson(res.stdout);
+}
+
+/** Minimum remmap CLI version for --mcp-budget and --format html. */
+export const MCP_BUDGET_MIN_VERSION = "0.26.0";
+export const HTML_REPORT_MIN_VERSION = "0.26.0";
+
+export function parseMcpBudgetJson(stdout: string): CliMcpBudgetResult {
+  const parsed = JSON.parse(stdout) as CliMcpBudgetResult;
+  if (!parsed || typeof parsed !== "object" || !parsed.totals) {
+    throw new Error("Unexpected remmap optimize --mcp-budget JSON output (missing totals)");
+  }
+  return parsed;
+}
+
+/** Run `remmap optimize <target> --mcp-budget --format json`. */
+export async function mcpTokenBudget(
+  cli: string | CliRunner,
+  target: string,
+  cwd?: string
+): Promise<CliMcpBudgetResult> {
+  const res = await runCli(
+    cli,
+    ["optimize", target, "--mcp-budget", "--format", "json", "--fail-on", "none"],
+    { cwd }
+  );
+  if (!res.stdout.trim()) {
+    throw new Error(res.stderr.trim() || "remmap optimize --mcp-budget exited with code " + res.code);
+  }
+  return parseMcpBudgetJson(res.stdout);
+}
+
+/** Format an MCP Token-Budget result as ranked plain text for the output channel. */
+export function formatMcpBudgetReport(budget: CliMcpBudgetResult): string {
+  const tot = budget.totals ?? {};
+  const lines: string[] = [
+    "MCP Tool-Schema Token-Budget Analysis: " + (budget.target ?? "."),
+    "  Files analyzed:    " + (budget.files_analyzed ?? 0),
+    "  MCP Servers:       " + (tot.server_count ?? 0) + " | Tools: " + (tot.tool_count ?? 0),
+    "  Current footprint: ~" + (tot.current_tokens ?? 0).toLocaleString() + " tokens/turn",
+    "  Optimized target:  ~" +
+      (tot.optimized_tokens ?? 0).toLocaleString() +
+      " tokens/turn (reclaimable: ~" +
+      (tot.reclaimable_tokens ?? 0).toLocaleString() +
+      " tokens, -" +
+      (tot.savings_pct ?? 0).toFixed(1) +
+      "%)",
+  ];
+
+  const servers = [...(budget.servers ?? [])].sort(
+    (a, b) => (b.estimated_runtime_tokens ?? 0) - (a.estimated_runtime_tokens ?? 0)
+  );
+  if (servers.length > 0) {
+    lines.push("", "Ranked MCP Servers:");
+    for (const s of servers.slice(0, 15)) {
+      const scope = s.scoped ? "scoped" : "unscoped";
+      lines.push(
+        "  - " +
+          s.server +
+          (s.file ? " (" + s.file + ")" : "") +
+          ": ~" +
+          (s.estimated_runtime_tokens ?? 0).toLocaleString() +
+          " tokens | tools=" +
+          (s.tool_count ?? 0) +
+          " | " +
+          scope +
+          " (save ~" +
+          (s.reclaimable_tokens ?? 0).toLocaleString() +
+          ")"
+      );
+    }
+  }
+
+  const tools = [...(budget.top_token_draining_tools ?? budget.tools ?? [])].sort(
+    (a, b) => (b.tokens ?? 0) - (a.tokens ?? 0)
+  );
+  if (tools.length > 0) {
+    lines.push("", "Ranked MCP Tools:");
+    for (const t of tools.slice(0, 15)) {
+      const flags: string[] = [];
+      if (t.oversized_description) flags.push("desc=" + (t.description_chars ?? 0) + "ch");
+      if (t.oversized_schema) flags.push("depth=" + (t.schema_depth ?? 0));
+      const flagStr = flags.length ? " [" + flags.join(", ") + "]" : "";
+      lines.push(
+        "  - " +
+          t.tool +
+          (t.file ? " (" + t.file + ")" : "") +
+          ": ~" +
+          (t.tokens ?? 0).toLocaleString() +
+          " tokens (save ~" +
+          (t.reclaimable_tokens ?? 0).toLocaleString() +
+          ")" +
+          flagStr
+      );
+    }
+  }
+
+  const recs = budget.recommendations ?? [];
+  if (recs.length > 0) {
+    lines.push("", "Recommendations:");
+    for (const r of recs) lines.push("  * " + r);
+  }
+  return lines.join("\n");
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** Render a strict-CSP, zero-script HTML summary of the MCP Token Budget for a VS Code webview. */
+export function renderMcpBudgetHtml(budget: CliMcpBudgetResult): string {
+  const tot = budget.totals ?? {};
+  const servers = [...(budget.servers ?? [])].sort(
+    (a, b) => (b.estimated_runtime_tokens ?? 0) - (a.estimated_runtime_tokens ?? 0)
+  );
+  const tools = [...(budget.top_token_draining_tools ?? budget.tools ?? [])].sort(
+    (a, b) => (b.tokens ?? 0) - (a.tokens ?? 0)
+  );
+  const recs = budget.recommendations ?? [];
+
+  const serverRows = servers.length
+    ? servers
+        .slice(0, 20)
+        .map(
+          (s) =>
+            "<tr><td><code>" +
+            escapeHtml(s.server) +
+            "</code></td><td>" +
+            escapeHtml(s.file ?? "") +
+            "</td><td>" +
+            (s.tool_count ?? 0) +
+            "</td><td>" +
+            (s.scoped ? "Scoped" : "Unscoped") +
+            "</td><td>~" +
+            (s.estimated_runtime_tokens ?? 0).toLocaleString() +
+            "</td><td>~" +
+            (s.reclaimable_tokens ?? 0).toLocaleString() +
+            "</td></tr>"
+        )
+        .join("")
+    : '<tr><td colspan="6">No MCP server configurations detected in this workspace.</td></tr>';
+
+  const toolRows = tools.length
+    ? tools
+        .slice(0, 20)
+        .map((t) => {
+          const flags: string[] = [];
+          if (t.oversized_description) flags.push("desc " + (t.description_chars ?? 0) + "ch");
+          if (t.oversized_schema) flags.push("depth " + (t.schema_depth ?? 0));
+          return (
+            "<tr><td><code>" +
+            escapeHtml(t.tool) +
+            "</code></td><td>" +
+            escapeHtml(t.file ?? "") +
+            "</td><td>~" +
+            (t.tokens ?? 0).toLocaleString() +
+            "</td><td>~" +
+            (t.reclaimable_tokens ?? 0).toLocaleString() +
+            "</td><td>" +
+            escapeHtml(flags.join(", ") || "OK") +
+            "</td></tr>"
+          );
+        })
+        .join("")
+    : '<tr><td colspan="5">No MCP tool schemas detected in this workspace.</td></tr>';
+
+  const recItems = recs.length
+    ? "<ul>" + recs.map((r) => "<li>" + escapeHtml(r) + "</li>").join("") + "</ul>"
+    : "<p>No immediate MCP token-budget actions required.</p>";
+
+  return (
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">" +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">` +
+    "<title>RemMap MCP Token Budget</title>" +
+    "<style>body{font-family:var(--vscode-font-family,system-ui,sans-serif);color:var(--vscode-foreground,#e2e8f0);background:var(--vscode-editor-background,#0f172a);padding:16px;line-height:1.5}h1,h2{margin:0 0 12px}h2{margin-top:20px;font-size:1.1rem}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0}.card{border:1px solid var(--vscode-panel-border,#334155);border-radius:6px;padding:10px 12px}.label{font-size:0.8rem;opacity:0.8}.val{font-size:1.3rem;font-weight:700}table{width:100%;border-collapse:collapse;margin-top:8px;font-size:0.9rem}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--vscode-panel-border,#334155)}code{font-family:var(--vscode-editor-font-family,monospace)}</style>" +
+    "</head><body>" +
+    "<h1>RemMap MCP Token Budget</h1>" +
+    "<p>Target: <code>" +
+    escapeHtml(budget.target ?? ".") +
+    "</code> &middot; Files analyzed: <strong>" +
+    (budget.files_analyzed ?? 0) +
+    "</strong></p>" +
+    '<div class="cards">' +
+    '<div class="card"><div class="label">MCP Servers</div><div class="val">' +
+    (tot.server_count ?? 0) +
+    "</div></div>" +
+    '<div class="card"><div class="label">MCP Tools</div><div class="val">' +
+    (tot.tool_count ?? 0) +
+    "</div></div>" +
+    '<div class="card"><div class="label">Current Footprint</div><div class="val">~' +
+    (tot.current_tokens ?? 0).toLocaleString() +
+    " tok/turn</div></div>" +
+    '<div class="card"><div class="label">Reclaimable</div><div class="val">~' +
+    (tot.reclaimable_tokens ?? 0).toLocaleString() +
+    " (-" +
+    (tot.savings_pct ?? 0).toFixed(1) +
+    "%)</div></div>" +
+    "</div>" +
+    "<h2>Ranked MCP Servers</h2><table><thead><tr><th>Server</th><th>File</th><th>Tools</th><th>Scope</th><th>Est. Tokens</th><th>Reclaimable</th></tr></thead><tbody>" +
+    serverRows +
+    "</tbody></table>" +
+    "<h2>Ranked MCP Tools</h2><table><thead><tr><th>Tool</th><th>File</th><th>Tokens</th><th>Reclaimable</th><th>Flags</th></tr></thead><tbody>" +
+    toolRows +
+    "</tbody></table>" +
+    "<h2>Recommendations</h2>" +
+    recItems +
+    "</body></html>"
+  );
+}
+
+/** Generate a self-contained zero-CDN dark-mode HTML report via `remmap scan <target> --format html --output <path>`. */
+export async function generateHtmlReport(
+  cli: string | CliRunner,
+  target: string,
+  outputPath: string,
+  cwd?: string,
+  extraArgs: string[] = []
+): Promise<string> {
+  const res = await runCli(
+    cli,
+    ["scan", target, "--format", "html", "--fail-on", "none", "--output", outputPath, ...extraArgs],
+    { cwd }
+  );
+  if (res.code !== 0 && res.code !== 1) {
+    throw new Error(res.stderr.trim() || "remmap scan --format html exited with code " + res.code);
+  }
+  return outputPath;
 }

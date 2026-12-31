@@ -4,11 +4,17 @@ import * as fs from "fs";
 import {
   CliRunner,
   MIN_CLI_VERSION,
+  HTML_REPORT_MIN_VERSION,
+  MCP_BUDGET_MIN_VERSION,
   OPTIMIZE_MIN_VERSION,
   RULES_SYNC_MIN_VERSION,
   UVX_PINNED_VERSION,
+  formatMcpBudgetReport,
+  generateHtmlReport,
+  mcpTokenBudget,
   optimizePath,
   previewFixes,
+  renderMcpBudgetHtml,
   syncRules,
   buildInlineIgnoreComment,
   compareVersions,
@@ -934,6 +940,54 @@ async function runSyncRulesCommand(): Promise<void> {
   }
 }
 
+/** Run `remmap optimize --mcp-budget --format json` and show ranked server/tool token footprint. */
+async function runMcpTokenBudgetCommand(): Promise<void> {
+  if (!(await requireCliVersion(MCP_BUDGET_MIN_VERSION, "MCP Token Budget analysis"))) return;
+  const folder = firstWorkspaceFolder();
+  if (!folder) {
+    void vscode.window.showInformationMessage("RemMap: open a workspace folder to analyze MCP token budget.");
+    return;
+  }
+  try {
+    const budget = await mcpTokenBudget(cli!, folder.uri.fsPath, folder.uri.fsPath);
+    showText("remmap optimize --mcp-budget (" + folder.name + ")", formatMcpBudgetReport(budget));
+    const panel = vscode.window.createWebviewPanel(
+      "remmapMcpTokenBudget",
+      "RemMap: MCP Token Budget (" + folder.name + ")",
+      vscode.ViewColumn.Beside,
+      { enableScripts: false }
+    );
+    panel.webview.html = renderMcpBudgetHtml(budget);
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap MCP Token Budget: " + (err as Error).message);
+  }
+}
+
+/** Generate a self-contained zero-CDN HTML report to a temp file and open it. */
+async function runOpenHtmlReportCommand(): Promise<void> {
+  if (!(await requireCliVersion(HTML_REPORT_MIN_VERSION, "HTML executive report"))) return;
+  const folder = firstWorkspaceFolder();
+  if (!folder) {
+    void vscode.window.showInformationMessage("RemMap: open a workspace folder to generate an HTML report.");
+    return;
+  }
+  const safeName = folder.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "workspace";
+  const outPath = path.join(os.tmpdir(), "remmap-report-" + safeName + "-" + Date.now() + ".html");
+  try {
+    await generateHtmlReport(cli!, folder.uri.fsPath, outPath, folder.uri.fsPath, scanExtraArgs(true));
+    const opened = await vscode.env.openExternal(vscode.Uri.file(outPath));
+    output.appendLine("HTML report written to: " + outPath);
+    const msg = opened
+      ? "RemMap HTML report opened: " + outPath
+      : "RemMap HTML report written to " + outPath;
+    void vscode.window.showInformationMessage(msg, "Show Output").then((c) => {
+      if (c === "Show Output") output.show(true);
+    });
+  } catch (err) {
+    void vscode.window.showErrorMessage("RemMap Open HTML Report: " + (err as Error).message);
+  }
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   collection = vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   output = vscode.window.createOutputChannel("RemMap");
@@ -966,7 +1020,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("remmap.setupRuntimeGuard", () => runSetupRuntimeGuardCommand()),
     vscode.commands.registerCommand("remmap.optimizeWorkspace", () => runOptimizeWorkspaceCommand()),
     vscode.commands.registerCommand("remmap.previewFixes", () => runPreviewFixesCommand()),
-    vscode.commands.registerCommand("remmap.syncRules", () => runSyncRulesCommand())
+    vscode.commands.registerCommand("remmap.syncRules", () => runSyncRulesCommand()),
+    vscode.commands.registerCommand("remmap.mcpTokenBudget", () => runMcpTokenBudgetCommand()),
+    vscode.commands.registerCommand("remmap.openHtmlReport", () => runOpenHtmlReportCommand())
   );
 
   context.subscriptions.push(

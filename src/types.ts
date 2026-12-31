@@ -78,3 +78,46 @@ export interface CliRuleSyncResult {
   warnings?: string[];
   errors?: string[];
 }
+
+export interface McpBudgetServer {
+  server: string;
+  file?: string;
+  tool_count?: number;
+  scoped?: boolean;
+  estimated_runtime_tokens?: number;
+  reclaimable_tokens?: number;
+}
+
+export interface McpBudgetTool {
+  tool: string;
+  file?: string;
+  tokens: number;
+  description_chars?: number;
+  description_tokens?: number;
+  schema_tokens?: number;
+  schema_depth?: number;
+  oversized_description?: boolean;
+  oversized_schema?: boolean;
+  reclaimable_tokens?: number;
+}
+
+export interface McpBudgetTotals {
+  server_count?: number;
+  tool_count?: number;
+  current_tokens?: number;
+  optimized_tokens?: number;
+  reclaimable_tokens?: number;
+  savings_pct?: number;
+}
+
+/** Result returned by `remmap optimize <target> --mcp-budget --format json` (flagship remmap >= 0.26.0). */
+export interface CliMcpBudgetResult {
+  target?: string;
+  files_analyzed?: number;
+  servers?: McpBudgetServer[];
+  tools?: McpBudgetTool[];
+  top_token_draining_tools?: McpBudgetTool[];
+  flagged_oversized_tools?: McpBudgetTool[];
+  totals?: McpBudgetTotals;
+  recommendations?: string[];
+}

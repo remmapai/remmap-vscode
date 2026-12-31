@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0] - 2026-12-30
+
+### Added
+- **RemMap: MCP Token Budget** (`remmap.mcpTokenBudget`): runs `remmap optimize --mcp-budget --format json` on the workspace and displays ranked per-server and per-tool token footprints, reclaimable savings, and recommendations in both the RemMap output channel and a strict-CSP, zero-script webview panel (requires `remmap >= 0.26.0`).
+- **RemMap: Open HTML Report** (`remmap.openHtmlReport`): runs `remmap scan --format html` to a temporary file and opens the self-contained zero-CDN dark-mode executive report (requires `remmap >= 0.26.0`).
+- Graceful CLI version gating when installed `remmap` is older than `0.26.0`.
+- Diagnostic coverage verified for new `v0.26.0` multi-agent and A2A rules (`OPT020`, `A2A023`, `A2A024`).
+
+### Changed
+- Targets flagship `remmap 0.26.0` (912 rules across 11 modules) and updates pinned `uvx` fallback to `remmap==0.26.0`.
+
 ## [0.8.0] - 2026-12-30
 
 ### Added
