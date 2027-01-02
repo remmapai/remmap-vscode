@@ -3,14 +3,14 @@ import * as assert from "node:assert/strict";
 import { FLAGSHIP_VERSION, explainRule, getCliVersion, loadRules, resolveCli } from "../src/cli";
 
 const CLI = resolveCli(process.env.REMMAP_CLI || "remmap");
-const NEW_RULES = ["MCP036", "MCP037", "MCP038", "MCP039", "MDL042", "OPT023", "OPT024", "OPT025", "MCP040", "MCP041", "OPT026"];
+const NEW_RULES = ["MCP036", "MCP037", "MCP038", "MCP039", "MDL042", "OPT023", "OPT024", "OPT025", "MCP040", "MCP041", "OPT026", "A2A030", "GWY007", "MDL043", "OPT028", "MCP043", "MCP044", "OPT027"];
 
-test("loads the remmap 0.28.3 rule catalog and new rule remediation", async () => {
+test("loads the remmap 0.28.4 rule catalog and new rule remediation", async () => {
   assert.ok(CLI, "remmap CLI not found on PATH");
-  assert.equal(FLAGSHIP_VERSION, "0.28.3");
-  assert.equal(await getCliVersion(CLI!), "0.28.3");
+  assert.equal(FLAGSHIP_VERSION, "0.28.4");
+  assert.equal(await getCliVersion(CLI!), "0.28.4");
   const rules = await loadRules(CLI!);
-  assert.equal(rules.size, 935);
+  assert.equal(rules.size, 942);
   for (const id of NEW_RULES) {
     assert.ok(rules.has(id), "Expected rule " + id);
     const details = await explainRule(CLI!, id);
