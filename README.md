@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, network configs, and more. With remmap 0.28.3 the CLI provides **935 built-in rules across 11 modules** and 27 MCP tools. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
+Inline security diagnostics and hover remediation for AI agents, MCP configs, agent skills, GitHub Actions workflows, Dockerfiles, Kubernetes, Terraform, Snowflake, OpenAPI, network configs, and more. With remmap 0.28.4 the CLI provides **942 built-in rules across 11 modules** and 27 MCP tools. The extension runs the **remmap CLI** installed on your machine and shows its findings in the Problems panel, so the editor always reports the same rule IDs and results as `remmap scan` on the command line and in CI.
 
 Everything runs locally. The extension makes no network requests and collects no telemetry.
 
@@ -19,7 +19,7 @@ pipx install remmap
 brew install remmapai/tap/remmap
 ```
 
-If the CLI is not found, the status bar shows **RemMap: CLI not found**. Click it, or run **RemMap: Set Up remmap CLI**, to install remmap with uv or pipx, locate an existing remmap executable, or opt in to run the pinned `uvx remmap==0.28.3` release when uvx is available. The uvx fallback is off by default; uvx may download that release from PyPI the first time it runs.
+If the CLI is not found, the status bar shows **RemMap: CLI not found**. Click it, or run **RemMap: Set Up remmap CLI**, to install remmap with uv or pipx, locate an existing remmap executable, or opt in to run the pinned `uvx remmap==0.28.4` release when uvx is available. The uvx fallback is off by default; uvx may download that release from PyPI the first time it runs.
 
 ## Features
 
@@ -59,7 +59,7 @@ code --install-extension remmap-vscode-0.9.2.vsix
 | `remmap.executablePath` | `"remmap"` | Path to the remmap CLI executable (0.4.0 or newer). |
 | `remmap.disabledRules` | `[]` | Flagship rule IDs to hide, for example `["INF001", "SKL003"]`. |
 | `remmap.scanDelayMs` | `500` | Delay before re-scanning a file after edits. |
-| `remmap.useUvxFallback` | `false` | When the remmap command is not installed and uvx is available, run `uvx remmap==0.28.3`. |
+| `remmap.useUvxFallback` | `false` | When the remmap command is not installed and uvx is available, run `uvx remmap==0.28.4`. |
 | `remmap.baselinePath` | `""` | Optional baseline JSON file used to suppress pre-existing findings in workspace and git diff scans. |
 | `remmap.diffBase` | `""` | Optional git base ref for **RemMap: Scan Git Diff**. |
 | `remmap.modules` | `""` | Comma-separated flagship modules to enable: `ai-security`, `finops`, `redteam`, `compliance`, `infra`, `network`, `supply-chain`, `deps`, `secrets`, `runtime`. Requires remmap 0.14.0 or newer. |

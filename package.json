@@ -1,7 +1,7 @@
 {
   "name": "remmap-vscode",
   "displayName": "RemMap",
-  "description": "Inline AI security & optimization diagnostics from the installed remmap CLI (935 rules across 11 modules in remmap 0.28.3): MCP configs, MCP token-budget analyzer, AI agents, skills, Deterministic Offload Score, auto-fix previews, zero-CDN HTML reports, live rulepack sync, CI/CD, IaC, and more. Runs locally and offline.",
+  "description": "Inline AI security & optimization diagnostics from the installed remmap CLI (942 rules across 11 modules in remmap 0.28.3): MCP configs, MCP token-budget analyzer, AI agents, skills, Deterministic Offload Score, auto-fix previews, zero-CDN HTML reports, live rulepack sync, CI/CD, IaC, and more. Runs locally and offline.",
   "version": "0.9.2",
   "publisher": "remmapai",
   "license": "MIT",
